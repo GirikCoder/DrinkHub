@@ -16,6 +16,22 @@ except ImportError:
 load_dotenv(os.path.join(os.path.dirname(__file__), '..', '.env'))
 client = Groq(api_key=os.getenv("GROQ_API_KEY"))
 
+def personalize_text(text):
+    """Replace third-person LLM references with second-person for a direct, personal tone."""
+    replacements = [
+        (r'\bThis user\b', 'You'),
+        (r'\bthis user\b', 'you'),
+        (r'\bThe user\b', 'You'),
+        (r'\bthe user\b', 'you'),
+        (r"\bthe user's\b", 'your'),
+        (r"\bThe user's\b", 'Your'),
+        (r'\bfor the user\b', 'for you'),
+        (r'\bRECOMMENDED for you\b', 'RECOMMENDED for you'),
+    ]
+    for pattern, replacement in replacements:
+        text = re.sub(pattern, replacement, text)
+    return text
+
 _USERS_CACHE = None
 
 def get_user_top_beers(profile_name, limit=10):
@@ -176,16 +192,16 @@ def agent_1_user_profiler(query, known_user_id=None):
         tags = custom_profile_data.get("tags", [])
         bitterness = custom_profile_data.get("bitterness", 3)
         profile_prompt = (
-            f"You are a Master Cicerone. A user recently completed a personalized taste profile configured with "
-            f"these preferred flavor tags: {tags} and a bitterness tolerance level of {bitterness}/5. "
-            f"Write an engaging 2-sentence profile describing their palate and what they favor."
+            f"You are a Master Cicerone. A user completed a taste profile with tags: {tags} and bitterness {bitterness}/5. "
+            f"Analyze their palate. You MUST return ONLY a valid JSON object with EXACTLY three keys: 'palate', 'styles', 'persona'. "
+            f"Each value must be a single short sentence."
         )
     else:
         profile_prompt = (
             f"A user's highest rated beers are: {top_beer_names}. "
-            f"You are a Master Cicerone (Beer Sommelier). Write an engaging 2-sentence profile "
-            f"describing their palate, what styles they favor, and what kind of drinker they are. "
-            f"Do not list the beer names in your response."
+            f"You are a Master Cicerone. Analyze their palate based on these beers. "
+            f"You MUST return ONLY a valid JSON object with EXACTLY three keys: 'palate', 'styles', 'persona'. "
+            f"Each value must be a single short sentence."
         )
     
     try:
@@ -193,11 +209,17 @@ def agent_1_user_profiler(query, known_user_id=None):
             raise ValueError("No history")
         profile_response = client.chat.completions.create(
             model="llama-3.1-8b-instant",
-            messages=[{"role": "user", "content": profile_prompt}]
+            messages=[{"role": "user", "content": profile_prompt}],
+            response_format={"type": "json_object"}
         )
-        profile_txt = profile_response.choices[0].message.content
+        data = json.loads(profile_response.choices[0].message.content)
+        profile_txt = personalize_text(
+            f"- **Palate Analysis:** {data.get('palate', 'Complex flavor appreciation.')}\n\n"
+            f"- **Favored Styles:** {data.get('styles', 'Various craft styles.')}\n\n"
+            f"- **Pairing Persona:** {data.get('persona', 'Adventurous drinker.')}"
+        )
     except:
-        profile_txt = "New user with no known palate history. Their tastes are currently a blank canvas."
+        profile_txt = "- **Palate Analysis:** New user.\n\n- **Favored Styles:** Unknown\n\n- **Pairing Persona:** Blank canvas."
         
     return profile_name, top_beer_ids, top_beer_names, top_beer_styles, profile_txt
 
@@ -233,20 +255,28 @@ def agent_2_item_profiler(query):
         b_id = None
         
     profile_prompt = (
-        f"You are a Master Cicerone. Based on the following information, write a 2-3 sentence "
-        f"sensory profile of this beer. Focus on its flavor notes, stylistic traits, and the type of "
-        f"palate it appeals to.\n\n"
+        f"You are a Master Cicerone. Write a very brief sensory profile of this beer.\n"
+        f"You MUST return ONLY a valid JSON object with EXACTLY three keys: 'flavor', 'traits', 'palate'.\n"
+        f"Each value must be a single short sentence.\n\n"
         f"Beer: {title}\n"
         f"Style: {style}\n"
         f"Community Reviews: {plot}"
     )
     
-    profile_response = client.chat.completions.create(
-        model="llama-3.1-8b-instant",
-        messages=[{"role": "user", "content": profile_prompt}]
-    )
-    
-    item_profile = profile_response.choices[0].message.content
+    try:
+        profile_response = client.chat.completions.create(
+            model="llama-3.1-8b-instant",
+            messages=[{"role": "user", "content": profile_prompt}],
+            response_format={"type": "json_object"}
+        )
+        data = json.loads(profile_response.choices[0].message.content)
+        item_profile = personalize_text(
+            f"- **Flavor Profile:** {data.get('flavor', 'No data.')}\n\n"
+            f"- **Stylistic Traits:** {data.get('traits', 'No data.')}\n\n"
+            f"- **Ideal Palate:** {data.get('palate', 'Everyone.')}"
+        )
+    except:
+        item_profile = "- **Flavor Profile:** Unknown.\n\n- **Stylistic Traits:** Unknown\n\n- **Ideal Palate:** Unknown."
     
     return b_id, title, style, item_profile
 
@@ -294,22 +324,34 @@ def agent_3_deterministic(user_profile_txt, item_profile_txt, vector_matches,
     THRESHOLD = 0.50
     decision = "YES" if composite_score >= THRESHOLD else "NO"
 
-    explanation = (
-        f"Decision: {decision} (Composite Score: {composite_score:.4f}, Threshold: {THRESHOLD})\n"
-        f"\n"
-        f"--- Score Breakdown ---\n"
-        f"  Palate Match (w={W_SEMANTIC}):           {semantic_sim:.4f}\n"
-        f"  Vector Similarity (w={W_VECTOR}):        {avg_vector_sim:.4f}\n"
-        f"  Style Overlap (w={W_GENRE}):             {genre_overlap:.4f}\n"
-        f"\n"
-        f"  Target Style:  {target_beer_style}\n"
-        f"  User's Styles: {', '.join(sorted(user_st_set)) if user_st_set else 'None'}\n"
+    decision_text = "RECOMMENDED" if decision == "YES" else "NOT RECOMMENDED"
+    human_prompt = (
+        f"You are a Master Cicerone. Based on our recommendation engine, this beer is {decision_text} for the user.\n"
+        f"Match Metrics: Overall={composite_score*100:.1f}%, Profile={semantic_sim*100:.1f}%, History={avg_vector_sim*100:.1f}%, StyleOverlap={genre_overlap*100:.1f}%.\n"
+        f"Target Style: {target_beer_style}. User's Styles: {', '.join(sorted(user_st_set)) if user_st_set else 'None'}\n\n"
+        f"You MUST return ONLY a valid JSON object with EXACTLY three keys: 'verdict', 'reasoning', 'key_traits'.\n"
+        f"verdict: 1 short sentence summarizing recommendation.\n"
+        f"reasoning: 1 sentence explaining why based on the math metrics (translated to english words like 'strong overlap').\n"
+        f"key_traits: 1 sentence highlighting what fits their style.\n"
     )
+    
+    try:
+        response = client.chat.completions.create(
+            model="llama-3.1-8b-instant",
+            messages=[{"role": "user", "content": human_prompt}],
+            temperature=0.5,
+            response_format={"type": "json_object"}
+        )
+        data = json.loads(response.choices[0].message.content)
+        human_explanation = personalize_text(
+            f"- **Verdict:** {data.get('verdict', decision_text)}\n\n"
+            f"- **Why You'll Like It:** {data.get('reasoning', 'It matches your tastes.')}\n\n"
+            f"- **Key Matching Traits:** {data.get('key_traits', 'Style overlap.')}"
+        )
+    except Exception as e:
+        human_explanation = f"- **Verdict:** {decision_text}\n\n- **Overall Match:** {composite_score*100:.1f}%\n\n- **Recommendation System:** Fallback."
 
-    if vector_matches:
-        explanation += f"  Closest Semantic Beer: '{vector_matches[0]['beer_name']}' (score: {vector_matches[0]['similarity_score']:.4f})\n"
-
-    return decision, composite_score, explanation
+    return decision, composite_score, human_explanation
 
 # --- Execution ---
 if __name__ == "__main__":

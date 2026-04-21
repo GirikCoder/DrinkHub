@@ -69,7 +69,7 @@ const Login = () => {
                 <div className="absolute top-4 right-4 z-50 bg-surface-container-highest/80 backdrop-blur-md border border-outline-variant/30 p-4 rounded-xl shadow-2xl max-w-xs">
                     <h3 className="text-secondary font-headline text-sm uppercase tracking-widest mb-2 border-b border-outline-variant/30 pb-2">Registered Users</h3>
                     <div className="flex flex-wrap gap-2">
-                        {registeredUsers.map(u => (
+                        {registeredUsers.slice(0, 10).map(u => (
                             <button 
                                 key={u} 
                                 onClick={() => setProfileName(u)} 

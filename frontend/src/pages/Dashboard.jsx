@@ -3,16 +3,16 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 
-// Image picker based on drink name keywords
+// Decode HTML Entities for drink names
+const decodeHTMLEntities = (text) => {
+    const textArea = document.createElement('textarea');
+    textArea.innerHTML = text || '';
+    return textArea.value;
+};
+
+// Dynamic image proxy via backend Bing scraper
 const getDrinkImage = (name) => {
-    const n = (name || '').toLowerCase();
-    if (n.includes('stout') || n.includes('porter') || n.includes('dark')) {
-        return "https://lh3.googleusercontent.com/aida-public/AB6AXuCeKtmraZbhKeX92eym8brZhtkAkLe4QDkIsKVzydlYB3TQp84ejEyixdeAI8ym1zA86sgRSDnovpMRpQzBflxbWNqecmZMVyT_2vyg1P9ufwam-kiNbYq0_23GoA81aTuFUQvu4XReVZuCI-15odbyZZ-eg1CGzZ_eWVHA8xXN7hHh0HDUdp0RoPCvjZI3zsjynyMkyaUvhQw6g4x0L7kJBsHdB1ZITO_egjlM592sMRY-47pn1_qLdaLOBiaNYCWg3jb1gTXrh4o";
-    }
-    if (n.includes('wine') || n.includes('cabernet') || n.includes('rouge')) {
-        return "https://lh3.googleusercontent.com/aida-public/AB6AXuD47GCU5jGUFAvhsJ6wnoWfpKe1f1ZsJbB6Ws0Dt1zhS6dbETbimr9_k84mihcHIXmhO2IreKnQDcgMyfg6bq3ecaoOS25i04igaHW_XtzA8pVHoHWyk3qneqUf7kC36lW5O9dVgt24r3W3CaUNIp5Zy68shHhaSqJBNdustdjjW3AE0lIRi3WymH3ndrGbU9bTun5gOihxMsOdBiTEguiobVDowz5TDFbPhg8bWPmZLWoOPYEJUyYVGFs0KISVBLRRKL4dm_iCywA";
-    }
-    return "https://lh3.googleusercontent.com/aida-public/AB6AXuCmz0DJi-ISgJSEJT3E-_99WpeQUFxagY4Uu64o9f3npzYQuIwz3kNXwh0GVwIgSCQ9j4ta0tCWf0ue-lyv26-9vf5G3DNOWfhJxIEhS8BrkrlKfKM6XVToTNEcGn21aAVY7_dSKga4XixmK1DZYfFUKcfUKeCvzmnwAivdhAcRTRX-Wh5Cdt0RK2wtikqWJ8BvqVXeFJgohMRUPVSJIUMoW8QiTbKP3xiqj_wKbILdOBoshV3t0KZl9svrpeeVpn7Gvwrh7xT_D_0";
+    return `http://localhost:8000/api/image?q=${encodeURIComponent(name || 'beer')}`;
 };
 
 // Clean up agent prefixes from backend response
@@ -24,38 +24,52 @@ const cleanText = (text) => {
         .trim();
 };
 
-// Format long text into nice bullet points
+// Parse **bold** markdown into React elements
+const parseBold = (text) => {
+    const parts = text.split(/(\*\*.*?\*\*)/g);
+    return parts.map((part, i) => {
+        if (part.startsWith('**') && part.endsWith('**')) {
+            return <strong key={i} className="text-primary font-semibold">{part.slice(2, -2)}</strong>;
+        }
+        return part;
+    });
+};
+
+// Format long text into nice structured message bubbles
 const FormatMessage = ({ text }) => {
     const cleaned = cleanText(text);
 
-    // Split by newlines to detect structure
+    // Split by newlines, remove empty lines
     const lines = cleaned.split('\n').filter(l => l.trim());
 
-    // If it has clear line breaks / sections, render as list
-    if (lines.length > 2) {
+    if (lines.length > 1) {
         return (
-            <div className="space-y-2">
+            <div className="space-y-3">
                 {lines.map((line, i) => {
-                    const trimmed = line.trim();
-                    // Detect header-like lines (short, no punctuation at end, or starts with --)
-                    if (trimmed.startsWith('--') && trimmed.endsWith('--')) {
-                        return <p key={i} className="text-primary font-headline text-sm mt-3 mb-1">{trimmed.replace(/^-+\s*/, '').replace(/\s*-+$/, '')}</p>;
-                    }
-                    // Detect key-value pairs like "Key: Value"
-                    if (trimmed.includes(':') && trimmed.indexOf(':') < 40) {
-                        const [key, ...rest] = trimmed.split(':');
+                    // Strip leading markdown dashes/bullets like "- " or "• "
+                    const trimmed = line.trim().replace(/^[-•]\s*/, '');
+
+                    // Check if line has "Label: value" pattern where label has **...**
+                    const boldLabelMatch = trimmed.match(/^(\*\*[^*]+\*\*):?\s*(.*)/);
+                    if (boldLabelMatch) {
+                        const label = boldLabelMatch[1]; // e.g. **Palate Analysis**
+                        const value = boldLabelMatch[2];
                         return (
-                            <div key={i} className="flex gap-2 items-start">
-                                <span className="text-secondary mt-0.5">•</span>
-                                <p><span className="text-primary font-semibold">{key.trim()}:</span> {rest.join(':').trim()}</p>
+                            <div key={i} className="flex gap-3 items-start">
+                                <span className="text-secondary mt-0.5 text-lg leading-none">›</span>
+                                <p className="leading-relaxed">
+                                    <strong className="text-primary font-semibold">{label.slice(2, -2)}:</strong>{' '}
+                                    {parseBold(value)}
+                                </p>
                             </div>
                         );
                     }
-                    // Regular line becomes a bullet
+
+                    // Plain bullet line
                     return (
-                        <div key={i} className="flex gap-2 items-start">
-                            <span className="text-secondary mt-0.5">•</span>
-                            <p>{trimmed}</p>
+                        <div key={i} className="flex gap-3 items-start">
+                            <span className="text-secondary mt-0.5 text-lg leading-none">›</span>
+                            <p className="leading-relaxed">{parseBold(trimmed)}</p>
                         </div>
                     );
                 })}
@@ -63,9 +77,10 @@ const FormatMessage = ({ text }) => {
         );
     }
 
-    // Short text, just render normally
-    return <p className="leading-relaxed">{cleaned}</p>;
+    // Single line — just render with bold parsing
+    return <p className="leading-relaxed">{parseBold(cleaned.replace(/^[-•]\s*/, ''))}</p>;
 };
+
 
 const Dashboard = () => {
     const navigate = useNavigate();
@@ -76,6 +91,8 @@ const Dashboard = () => {
     // Data
     const [historyDrinks, setHistoryDrinks] = useState([]);
     const [globalDrinks, setGlobalDrinks] = useState([]);
+    const [recommendedDrinks, setRecommendedDrinks] = useState([]);
+    const [recsLoading, setRecsLoading] = useState(false);
     const [selectedDrinkInfo, setSelectedDrinkInfo] = useState(null);
 
     // Chat
@@ -149,7 +166,21 @@ const Dashboard = () => {
         }
     };
 
-    const currentDrinks = viewMode === 'history' ? historyDrinks : globalDrinks;
+    const handleFetchRecommendations = async () => {
+        setViewMode('foryou');
+        if (recommendedDrinks.length > 0) return; // Already fetched
+        setRecsLoading(true);
+        try {
+            const res = await axios.get(`http://localhost:8000/api/user/recommendations?user_id=${profileName}&k=10`);
+            setRecommendedDrinks(res.data.drinks || []);
+        } catch (e) {
+            console.error("Recommendations fetch error:", e);
+        } finally {
+            setRecsLoading(false);
+        }
+    };
+
+    const currentDrinks = viewMode === 'history' ? historyDrinks : viewMode === 'foryou' ? recommendedDrinks : globalDrinks;
 
     return (
         <div className="antialiased flex h-screen overflow-hidden bg-surface text-on-surface font-body">
@@ -223,9 +254,9 @@ const Dashboard = () => {
                             >
                                 <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-8 gap-6">
                                     <div>
-                                        <h2 className="font-headline text-5xl md:text-7xl text-primary tracking-wide mb-2" style={{textShadow: "0 4px 20px rgba(255,184,117,0.2)"}}>Browse Beers</h2>
+                                        <h2 className="font-headline text-5xl md:text-7xl text-primary tracking-wide mb-2" style={{textShadow: "0 4px 20px rgba(255,184,117,0.2)"}}>{viewMode === 'foryou' ? 'For You' : 'Browse Beers'}</h2>
                                         <p className="text-on-surface-variant text-lg max-w-md">
-                                            {viewMode === 'history' ? "Drinks you've tried and rated." : "Top picks from the collection."}
+                                            {viewMode === 'history' ? "Drinks you've tried and rated." : viewMode === 'foryou' ? "Personalised picks based on your taste profile." : "Top picks from the collection."}
                                         </p>
                                     </div>
                                     <div className="bg-surface-container-high rounded-full p-1.5 flex items-center shadow-lg border border-outline-variant/15">
@@ -237,12 +268,24 @@ const Dashboard = () => {
                                             onClick={() => setViewMode('global')}
                                             className={`rounded-full px-6 py-2.5 font-label text-sm uppercase tracking-widest transition-all ${viewMode === 'global' ? "bg-surface-container-highest text-primary shadow-md" : "text-on-surface-variant hover:text-on-surface"}`}
                                         >Top Picks</button>
+                                        <button
+                                            onClick={handleFetchRecommendations}
+                                            className={`rounded-full px-6 py-2.5 font-label text-sm uppercase tracking-widest transition-all flex items-center gap-1.5 ${viewMode === 'foryou' ? "bg-surface-container-highest text-primary shadow-md" : "text-on-surface-variant hover:text-on-surface"}`}
+                                        >
+                                            <span className="material-symbols-outlined text-sm" style={{fontVariationSettings: "'FILL' 1"}}>auto_awesome</span>
+                                            For You
+                                        </button>
                                     </div>
                                 </div>
 
                                 {/* Draggable Carousel */}
                                 <div className="flex-grow relative overflow-hidden -mx-6 md:-mx-12 cursor-grab active:cursor-grabbing flex items-center" ref={sliderRef}>
-                                    {currentDrinks.length === 0 ? (
+                                    {recsLoading ? (
+                                        <div className="w-full flex flex-col items-center justify-center gap-4">
+                                            <div className="w-12 h-12 border-4 border-outline-variant border-t-primary rounded-full animate-spin"></div>
+                                            <p className="text-on-surface-variant uppercase tracking-widest text-sm">Finding your perfect beers...</p>
+                                        </div>
+                                    ) : currentDrinks.length === 0 ? (
                                         <div className="w-full text-center text-outline-variant italic px-12">
                                             No drinks here yet. Head to the Sommelier to get recommendations!
                                         </div>
@@ -259,17 +302,23 @@ const Dashboard = () => {
                                                     onClick={() => handleDrinkClick(drink)}
                                                     className="flex-shrink-0 w-64 md:w-[22rem] group cursor-pointer"
                                                 >
-                                                    <div className="relative h-[450px] flex flex-col items-center justify-end">
-                                                        <div className="absolute inset-0 bg-primary/5 group-hover:bg-primary/10 blur-3xl rounded-full transition-colors duration-500"></div>
-                                                        <img
-                                                            draggable="false"
-                                                            className="w-full h-full object-contain filter drop-shadow-[0_30px_30px_rgba(0,0,0,0.8)] z-10 pointer-events-none"
-                                                            src={getDrinkImage(drink.name)}
-                                                            alt={drink.name}
-                                                        />
-                                                        <div className="text-center mt-6 z-20">
-                                                            <span className="block font-headline text-primary text-2xl group-hover:text-primary-container transition-colors" style={{textShadow: "0 2px 10px rgba(0,0,0,1)"}}>{drink.name}</span>
-                                                            <span className="flex items-center justify-center gap-1 font-label text-on-surface-variant text-sm mt-1">
+                                                    <div className="relative h-[450px] flex flex-col items-center justify-end pb-4">
+                                                        <div className="absolute inset-x-0 bottom-0 top-1/2 bg-primary/5 group-hover:bg-primary/10 blur-3xl rounded-full transition-colors duration-500 pointer-events-none"></div>
+                                                        
+                                                        <div className="h-64 w-full flex items-center justify-center mb-6">
+                                                            <img
+                                                                draggable="false"
+                                                                className="h-full w-48 object-cover rounded-xl shadow-xl border border-outline-variant/30 z-10 pointer-events-none"
+                                                                src={getDrinkImage(drink.name)}
+                                                                alt={decodeHTMLEntities(drink.name)}
+                                                            />
+                                                        </div>
+
+                                                        <div className="text-center z-20 h-28 flex flex-col justify-start px-2">
+                                                            <span className="block font-headline text-primary text-2xl group-hover:text-primary-container transition-colors line-clamp-2" style={{textShadow: "0 2px 10px rgba(0,0,0,1)"}}>
+                                                                {decodeHTMLEntities(drink.name)}
+                                                            </span>
+                                                            <span className="flex items-center justify-center gap-1 font-label text-on-surface-variant text-sm mt-2">
                                                                 <span className="material-symbols-outlined text-sm text-secondary" style={{fontVariationSettings: "'FILL' 1"}}>star</span>
                                                                 {drink.rating || "Unrated"}
                                                             </span>
@@ -361,12 +410,12 @@ const Dashboard = () => {
 
                                                 <img
                                                     draggable="false"
-                                                    className="w-full h-64 object-contain filter drop-shadow-[0_30px_30px_rgba(0,0,0,0.8)] z-10 pointer-events-none"
+                                                    className="w-48 h-64 mx-auto object-cover rounded-xl shadow-xl border border-outline-variant/30 z-10 pointer-events-none"
                                                     src={getDrinkImage(generatedDrink.name)}
-                                                    alt={generatedDrink.name}
+                                                    alt={decodeHTMLEntities(generatedDrink.name)}
                                                 />
-                                                <div className="text-center mt-6 z-20 w-full">
-                                                    <span className="block font-headline text-primary text-2xl group-hover:text-primary-container transition-colors" style={{textShadow: "0 2px 10px rgba(0,0,0,1)"}}>{generatedDrink.name}</span>
+                                                <div className="text-center mt-6 z-20 w-full px-2">
+                                                    <span className="block font-headline text-primary text-2xl group-hover:text-primary-container transition-colors line-clamp-2" style={{textShadow: "0 2px 10px rgba(0,0,0,1)"}}>{decodeHTMLEntities(generatedDrink.name)}</span>
                                                     <span className="flex items-center justify-center gap-1 font-label text-on-surface-variant text-sm mt-1">
                                                         <span className="material-symbols-outlined text-sm text-secondary" style={{fontVariationSettings: "'FILL' 1"}}>star</span>
                                                         {generatedDrink.rating ? `${generatedDrink.rating} / 5 Match` : "Recommended"}
@@ -410,11 +459,11 @@ const Dashboard = () => {
                                     <div className="absolute inset-0 z-0 bg-surface-container-highest">
                                         <img src={getDrinkImage(selectedDrinkInfo.name)} alt="" className="w-full h-full object-cover opacity-60 scale-110 filter blur-sm"/>
                                         <div className="absolute inset-0 bg-gradient-to-t from-surface-container-lowest via-transparent to-black/20"></div>
-                                        <img src={getDrinkImage(selectedDrinkInfo.name)} alt="" className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[80%] h-[80%] object-contain drop-shadow-2xl z-10" />
+                                        <img src={getDrinkImage(selectedDrinkInfo.name)} alt="" className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[80%] h-[70%] object-cover rounded-2xl shadow-2xl border-4 border-surface z-10" />
                                     </div>
                                     <div className="relative z-20 mt-auto p-10 bg-surface-container-low/70 backdrop-blur-xl border-t border-outline-variant/30">
                                         <span className="text-primary text-xs uppercase tracking-[0.2em] font-bold">Drink Details</span>
-                                        <h2 className="text-3xl font-headline leading-tight mt-1">{selectedDrinkInfo.name}</h2>
+                                        <h2 className="text-3xl font-headline leading-tight mt-1 line-clamp-2">{decodeHTMLEntities(selectedDrinkInfo.name)}</h2>
                                         <p className="text-on-surface-variant font-medium text-sm mt-1">From the collection</p>
                                     </div>
                                 </div>
