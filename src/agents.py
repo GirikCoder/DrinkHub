@@ -54,7 +54,7 @@ def get_user_top_beers(profile_name, limit=10):
         return [x['beerId'] for x in top]
     return []
 
-def save_user_profile(profile_name, tags, bitterness):
+def save_user_profile(profile_name, tags, bitterness, sweetness, alcohol_content, carbonation):
     global _USERS_CACHE
     if _USERS_CACHE is None:
         get_user_top_beers("") # force load cache
@@ -66,7 +66,10 @@ def save_user_profile(profile_name, tags, bitterness):
         "beerId": "CUSTOM_PROFILE",
         "rating": 5,
         "tags": tags,
-        "bitterness": bitterness
+        "bitterness": bitterness,
+        "sweetness": sweetness,
+        "alcohol_content": alcohol_content,
+        "carbonation": carbonation
     })
     
     base_dir = os.path.dirname(__file__)

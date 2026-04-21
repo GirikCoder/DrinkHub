@@ -333,7 +333,7 @@ def evaluate():
             # Use chroma matching to grab closest semantic items if possible
             from vector_search import get_beer_embedding
             target_emb = get_beer_embedding(item_id)
-            vector_matches = find_top_matches(target_emb, top_ids) if target_emb else []
+            vector_matches = find_top_matches(target_emb, top_ids) if (target_emb is not None and len(target_emb) > 0) else []
 
             # Agent 3: full deterministic scoring
             composite = run_agent3(

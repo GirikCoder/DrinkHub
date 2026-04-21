@@ -33,6 +33,9 @@ class ProfileRequest(BaseModel):
     user_id: str
     tags: list[str]
     bitterness: int
+    sweetness: int
+    alcohol_content: int
+    carbonation: int
 
 class RateRequest(BaseModel):
     user_id: str
@@ -48,7 +51,7 @@ def generate_profile(req: ProfileRequest):
     """
     Saves the custom personalized data to our user cache database.
     """
-    save_user_profile(req.user_id, req.tags, req.bitterness)
+    save_user_profile(req.user_id, req.tags, req.bitterness, req.sweetness, req.alcohol_content, req.carbonation)
     return {
         "status": "success",
         "message": f"Profile for {req.user_id} compiled and saved in cache.",
@@ -85,6 +88,44 @@ def get_user_history(user_id: str):
             item["rating"] = round(r, 1)
 
     return {"drinks": history}
+
+@app.get("/api/user/profile")
+def get_full_user_profile(user_id: str):
+    import json
+    import os
+    cache_file = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "users_cache.json")
+    if not os.path.exists(cache_file):
+        return {"error": "User not found"}
+    with open(cache_file, "r") as f:
+        data = json.load(f)
+    
+    if user_id in data:
+        user_data = data[user_id]
+        custom_profile = None
+        reviews = []
+        for item in user_data:
+            if item.get("beerId") == "CUSTOM_PROFILE":
+                custom_profile = item
+            else:
+                reviews.append(item)
+        return {
+            "custom_profile": custom_profile,
+            "reviews_count": len(reviews),
+            "reviews": reviews
+        }
+    return {"error": "User not found"}
+
+@app.get("/api/search")
+def api_search_beers(q: str, limit: int = 5):
+    from src.vector_search import search_beers
+    try:
+        results = search_beers(q, limit)
+        for r in results:
+            r["rating"] = 0
+        return {"drinks": results}
+    except Exception as e:
+        print(f"Search error: {e}")
+        return {"drinks": []}
 
 @app.get("/api/global/top")
 def get_global_top():

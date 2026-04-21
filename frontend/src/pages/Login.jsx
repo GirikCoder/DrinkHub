@@ -25,13 +25,7 @@ const Login = () => {
 
     const handleSignup = (e) => {
         e.preventDefault();
-        if (profileName.trim()) {
-            localStorage.setItem('profileName', profileName.trim());
-            // Direct to Personalization for new access
-            navigate('/onboarding');
-        } else {
-            alert('Please enter a Profile Name to register.');
-        }
+        navigate('/signup');
     };
 
     return (

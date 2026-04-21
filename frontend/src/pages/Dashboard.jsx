@@ -93,6 +93,9 @@ const Dashboard = () => {
     const [globalDrinks, setGlobalDrinks] = useState([]);
     const [recommendedDrinks, setRecommendedDrinks] = useState([]);
     const [recsLoading, setRecsLoading] = useState(false);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [searchResults, setSearchResults] = useState([]);
+    const [isSearching, setIsSearching] = useState(false);
     const [selectedDrinkInfo, setSelectedDrinkInfo] = useState(null);
 
     // Chat
@@ -180,7 +183,32 @@ const Dashboard = () => {
         }
     };
 
-    const currentDrinks = viewMode === 'history' ? historyDrinks : viewMode === 'foryou' ? recommendedDrinks : globalDrinks;
+    const handleSearch = async (e) => {
+        e.preventDefault();
+        if (!searchQuery.trim()) return;
+        setViewMode('search');
+        setIsSearching(true);
+        try {
+            const res = await axios.get(`http://localhost:8000/api/search?q=${encodeURIComponent(searchQuery)}`);
+            setSearchResults(res.data.drinks || []);
+        } catch (error) {
+            console.error("Search error:", error);
+            setSearchResults([]);
+        } finally {
+            setIsSearching(false);
+        }
+    };
+
+    const handleDirectRate = async (drink, rating) => {
+        try {
+            await axios.post('http://localhost:8000/api/rate', { user_id: profileName, beer_id: drink.id, rating });
+            axios.get(`http://localhost:8000/api/user/history?user_id=${profileName}`).then(r => setHistoryDrinks(r.data.drinks || []));
+        } catch (e) {
+            console.error("Failed to rate directly", e);
+        }
+    };
+
+    const currentDrinks = viewMode === 'history' ? historyDrinks : viewMode === 'foryou' ? recommendedDrinks : viewMode === 'search' ? searchResults : globalDrinks;
 
     return (
         <div className="antialiased flex h-screen overflow-hidden bg-surface text-on-surface font-body">
@@ -212,6 +240,14 @@ const Dashboard = () => {
                         <span className="material-symbols-outlined" style={activeTab === 'sommelier' ? {fontVariationSettings: "'FILL' 1"} : {}}>chat_bubble</span>
                         AI Assistant
                     </button>
+                    
+                    <button
+                        onClick={() => navigate('/profile')}
+                        className="flex items-center gap-4 py-4 px-6 text-left transition-all duration-300 ease-in-out border-l-4 mt-2 text-stone-500 border-transparent hover:bg-[#312826] hover:text-amber-100"
+                    >
+                        <span className="material-symbols-outlined">person</span>
+                        My Profile
+                    </button>
                 </div>
 
                 <div className="px-6 mt-auto">
@@ -227,6 +263,7 @@ const Dashboard = () => {
                 <div className="flex gap-4">
                     <button onClick={() => setActiveTab('bar')} className={`${activeTab === 'bar' ? 'text-primary' : 'text-stone-500'}`}><span className="material-symbols-outlined">local_bar</span></button>
                     <button onClick={() => setActiveTab('sommelier')} className={`${activeTab === 'sommelier' ? 'text-primary' : 'text-stone-500'}`}><span className="material-symbols-outlined">chat_bubble</span></button>
+                    <button onClick={() => navigate('/profile')} className="text-stone-500 hover:text-primary transition-colors"><span className="material-symbols-outlined">person</span></button>
                 </div>
             </header>
 
@@ -252,42 +289,56 @@ const Dashboard = () => {
                                 transition={{ duration: 0.4 }}
                                 className="flex-grow flex flex-col h-full"
                             >
-                                <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-8 gap-6">
+                                <div className="flex flex-col xl:flex-row justify-between items-start xl:items-end mb-8 gap-6 w-full">
                                     <div>
-                                        <h2 className="font-headline text-5xl md:text-7xl text-primary tracking-wide mb-2" style={{textShadow: "0 4px 20px rgba(255,184,117,0.2)"}}>{viewMode === 'foryou' ? 'For You' : 'Browse Beers'}</h2>
+                                        <h2 className="font-headline text-5xl md:text-7xl text-primary tracking-wide mb-2" style={{textShadow: "0 4px 20px rgba(255,184,117,0.2)"}}>{viewMode === 'foryou' ? 'For You' : viewMode === 'search' ? 'Search Results' : 'Browse Beers'}</h2>
                                         <p className="text-on-surface-variant text-lg max-w-md">
-                                            {viewMode === 'history' ? "Drinks you've tried and rated." : viewMode === 'foryou' ? "Personalised picks based on your taste profile." : "Top picks from the collection."}
+                                            {viewMode === 'history' ? "Drinks you've tried and rated." : viewMode === 'foryou' ? "Personalised picks based on your taste profile." : viewMode === 'search' ? `Showing results for "${searchQuery}"` : "Top picks from the collection."}
                                         </p>
                                     </div>
-                                    <div className="bg-surface-container-high rounded-full p-1.5 flex items-center shadow-lg border border-outline-variant/15">
-                                        <button
-                                            onClick={() => setViewMode('history')}
-                                            className={`rounded-full px-6 py-2.5 font-label text-sm uppercase tracking-widest transition-all ${viewMode === 'history' ? "bg-surface-container-highest text-primary shadow-md" : "text-on-surface-variant hover:text-on-surface"}`}
-                                        >My Ratings</button>
-                                        <button
-                                            onClick={() => setViewMode('global')}
-                                            className={`rounded-full px-6 py-2.5 font-label text-sm uppercase tracking-widest transition-all ${viewMode === 'global' ? "bg-surface-container-highest text-primary shadow-md" : "text-on-surface-variant hover:text-on-surface"}`}
-                                        >Top Picks</button>
-                                        <button
-                                            onClick={handleFetchRecommendations}
-                                            className={`rounded-full px-6 py-2.5 font-label text-sm uppercase tracking-widest transition-all flex items-center gap-1.5 ${viewMode === 'foryou' ? "bg-surface-container-highest text-primary shadow-md" : "text-on-surface-variant hover:text-on-surface"}`}
-                                        >
-                                            <span className="material-symbols-outlined text-sm" style={{fontVariationSettings: "'FILL' 1"}}>auto_awesome</span>
-                                            For You
-                                        </button>
+                                    <div className="flex flex-col items-end gap-4 w-full xl:w-auto">
+                                        <form onSubmit={handleSearch} className="flex bg-surface-container-high rounded-full overflow-hidden shadow-lg border border-outline-variant/15 w-full md:w-80">
+                                            <input 
+                                                type="text" 
+                                                placeholder="Search drinks..." 
+                                                value={searchQuery}
+                                                onChange={(e) => setSearchQuery(e.target.value)}
+                                                className="bg-transparent border-none outline-none text-on-surface px-6 py-3 font-body text-sm w-full focus:ring-0"
+                                            />
+                                            <button type="submit" className="px-5 text-primary hover:bg-surface-container-highest transition-colors flex items-center justify-center border-l border-outline-variant/15">
+                                                <span className="material-symbols-outlined text-lg">search</span>
+                                            </button>
+                                        </form>
+                                        <div className="bg-surface-container-high rounded-full p-1.5 flex flex-wrap items-center shadow-lg border border-outline-variant/15">
+                                            <button
+                                                onClick={() => setViewMode('history')}
+                                                className={`rounded-full px-6 py-2.5 font-label text-sm uppercase tracking-widest transition-all ${viewMode === 'history' ? "bg-surface-container-highest text-primary shadow-md" : "text-on-surface-variant hover:text-on-surface"}`}
+                                            >My Ratings</button>
+                                            <button
+                                                onClick={() => setViewMode('global')}
+                                                className={`rounded-full px-6 py-2.5 font-label text-sm uppercase tracking-widest transition-all ${viewMode === 'global' ? "bg-surface-container-highest text-primary shadow-md" : "text-on-surface-variant hover:text-on-surface"}`}
+                                            >Top Picks</button>
+                                            <button
+                                                onClick={handleFetchRecommendations}
+                                                className={`rounded-full px-6 py-2.5 font-label text-sm uppercase tracking-widest transition-all flex items-center gap-1.5 ${viewMode === 'foryou' ? "bg-surface-container-highest text-primary shadow-md" : "text-on-surface-variant hover:text-on-surface"}`}
+                                            >
+                                                <span className="material-symbols-outlined text-sm" style={{fontVariationSettings: "'FILL' 1"}}>auto_awesome</span>
+                                                For You
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
 
                                 {/* Draggable Carousel */}
                                 <div className="flex-grow relative overflow-hidden -mx-6 md:-mx-12 cursor-grab active:cursor-grabbing flex items-center" ref={sliderRef}>
-                                    {recsLoading ? (
+                                    {recsLoading || isSearching ? (
                                         <div className="w-full flex flex-col items-center justify-center gap-4">
                                             <div className="w-12 h-12 border-4 border-outline-variant border-t-primary rounded-full animate-spin"></div>
-                                            <p className="text-on-surface-variant uppercase tracking-widest text-sm">Finding your perfect beers...</p>
+                                            <p className="text-on-surface-variant uppercase tracking-widest text-sm">{isSearching ? "Searching..." : "Finding your perfect beers..."}</p>
                                         </div>
                                     ) : currentDrinks.length === 0 ? (
-                                        <div className="w-full text-center text-outline-variant italic px-12">
-                                            No drinks here yet. Head to the Sommelier to get recommendations!
+                                        <div className="w-full text-center text-outline-variant italic px-12 text-lg">
+                                            {viewMode === 'search' ? "No drinks found for your search." : "You haven't rated anything yet. Please rate some drinks to get better preferences!"}
                                         </div>
                                     ) : (
                                         <motion.div
@@ -314,14 +365,30 @@ const Dashboard = () => {
                                                             />
                                                         </div>
 
-                                                        <div className="text-center z-20 h-28 flex flex-col justify-start px-2">
+                                                        <div className="text-center z-20 flex flex-col justify-start px-2 mt-2">
                                                             <span className="block font-headline text-primary text-2xl group-hover:text-primary-container transition-colors line-clamp-2" style={{textShadow: "0 2px 10px rgba(0,0,0,1)"}}>
                                                                 {decodeHTMLEntities(drink.name)}
                                                             </span>
-                                                            <span className="flex items-center justify-center gap-1 font-label text-on-surface-variant text-sm mt-2">
-                                                                <span className="material-symbols-outlined text-sm text-secondary" style={{fontVariationSettings: "'FILL' 1"}}>star</span>
-                                                                {drink.rating || "Unrated"}
-                                                            </span>
+                                                            {historyDrinks.some(hd => hd.id === drink.id) ? (
+                                                                <div className="flex items-center justify-center gap-1 font-label text-on-surface-variant text-sm mt-2">
+                                                                    <span className="material-symbols-outlined text-lg text-secondary" style={{fontVariationSettings: "'FILL' 1"}}>star</span>
+                                                                    <span className="text-secondary font-bold">{historyDrinks.find(hd => hd.id === drink.id).rating}</span>
+                                                                    <span className="ml-1 text-xs opacity-60">(Rated)</span>
+                                                                </div>
+                                                            ) : (
+                                                                <div className="flex items-center justify-center gap-1 font-label text-on-surface-variant text-sm mt-2" onClick={(e) => e.stopPropagation()}>
+                                                                    {[1, 2, 3, 4, 5].map((star) => (
+                                                                        <button
+                                                                            key={star}
+                                                                            onClick={() => handleDirectRate(drink, star)}
+                                                                            className="hover:scale-125 transition-transform p-1"
+                                                                        >
+                                                                            <span className="material-symbols-outlined text-lg text-outline-variant hover:text-secondary" style={{fontVariationSettings: "'FILL' 1"}}>star</span>
+                                                                        </button>
+                                                                    ))}
+                                                                    <span className="ml-2 text-xs opacity-60">({drink.rating || "New"})</span>
+                                                                </div>
+                                                            )}
                                                         </div>
                                                     </div>
                                                 </motion.div>

@@ -11,13 +11,19 @@ const Loading = () => {
     // 1. Dispatch custom personalization settings directly to the database layer
     const profileName = localStorage.getItem('profileName');
     const customTags = JSON.parse(localStorage.getItem('customTags') || '[]');
-    const customBitterness = parseInt(localStorage.getItem('customBitterness') || '3');
+    const customBitterness = parseInt(localStorage.getItem('customBitterness') || '70');
+    const customSweetness = parseInt(localStorage.getItem('customSweetness') || '20');
+    const customAlcohol = parseInt(localStorage.getItem('customAlcohol') || '50');
+    const customCarbonation = parseInt(localStorage.getItem('customCarbonation') || '80');
     
     if (profileName) {
         axios.post('http://localhost:8000/api/profile', {
             user_id: profileName,
             tags: customTags,
-            bitterness: customBitterness
+            bitterness: customBitterness,
+            sweetness: customSweetness,
+            alcohol_content: customAlcohol,
+            carbonation: customCarbonation
         }).catch(e => console.error("Agent 1 Database Sync Error:", e));
     }
 

@@ -85,6 +85,31 @@ def search_beer_by_name(name):
         }
     return None
 
+def search_beers(name, limit=5):
+    """Searches for multiple beers via text embedding similarity."""
+    collection = get_chroma_collection()
+    if not collection:
+        return []
+        
+    embedder = get_embedder()
+    emb = embedder.encode(name).tolist()
+    
+    results = collection.query(query_embeddings=[emb], n_results=limit)
+    
+    beers = []
+    if results['ids'] and len(results['ids'][0]) > 0:
+        for i in range(len(results['ids'][0])):
+            b_id = results['ids'][0][i]
+            b_meta = results['metadatas'][0][i]
+            b_doc = results['documents'][0][i]
+            beers.append({
+                "id": b_id,
+                "name": b_meta.get("name", "Unknown"),
+                "style": b_meta.get("style", "Unknown"),
+                "plot": b_doc
+            })
+    return beers
+
 def get_beer_by_id(b_id):
     collection = get_chroma_collection()
     if not collection:
