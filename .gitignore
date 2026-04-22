@@ -47,9 +47,10 @@ node_modules/
 # Large JSON data files
 beeradvocate.json/
 ratebeer.json/
-data/users_cache.json
-data/chroma_db/
 
+data/chroma_db/
+data/beers/
+data/users/
 # Archives
 *.zip
 *.tar.gz

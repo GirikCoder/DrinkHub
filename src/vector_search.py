@@ -25,6 +25,18 @@ def get_chroma_collection():
             return None
     return _collection
 
+_user_collection = None
+def get_user_chroma_collection():
+    global _user_collection
+    if _user_collection is None:
+        client = get_chroma_client()
+        try:
+            _user_collection = client.get_collection("user_profiles_collection")
+        except Exception as e:
+            return None
+    return _user_collection
+
+
 def get_embedder():
     global _embedder
     if _embedder is None:
@@ -136,3 +148,17 @@ def get_beer_embedding(b_id):
     if res['embeddings'] is not None and len(res['embeddings']) > 0:
         return res['embeddings'][0]
     return [0]*384
+
+def get_user_profile_data(username):
+    collection = get_user_chroma_collection()
+    if not collection:
+        return None
+    res = collection.get(ids=[username], include=["metadatas", "documents", "embeddings"])
+    if res['ids'] and len(res['ids']) > 0:
+        return {
+            "username": res['ids'][0],
+            "profile_text": res['documents'][0],
+            "metadata": res['metadatas'][0],
+            "embedding": res['embeddings'][0]
+        }
+    return None
