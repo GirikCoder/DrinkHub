@@ -256,7 +256,7 @@ const Dashboard = () => {
 
             {/* TopAppBar */}
             <header className="fixed top-0 w-full z-50 bg-white/70 backdrop-blur-lg border-b border-white/20 shadow-[0_4px_20px_-5px_rgba(255,92,0,0.1)] flex justify-between items-center px-6 h-20">
-                <div className="text-2xl font-black text-primary italic tracking-tighter font-headline">SipSelect</div>
+                <div className="text-2xl font-black text-primary italic tracking-tighter font-headline">DrinkHub</div>
                 {/* Desktop Nav */}
                 <nav className="hidden md:flex gap-6">
                     <a className="text-primary font-bold hover:text-primary-container transition-colors duration-200 active:scale-95 flex items-center gap-1 font-label text-sm" href="#">

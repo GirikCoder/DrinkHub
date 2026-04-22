@@ -45,7 +45,7 @@ const Profile = () => {
         <div className="bg-background text-on-background font-body antialiased min-h-screen flex flex-col pb-24 md:pb-0 pt-20">
             {/* TopAppBar */}
             <header className="fixed top-0 w-full z-50 bg-white/70 backdrop-blur-lg border-b border-white/20 shadow-[0_4px_20px_-5px_rgba(255,92,0,0.1)] flex justify-between items-center px-6 h-20">
-                <div className="text-2xl font-black text-primary italic tracking-tighter font-headline">SipSelect</div>
+                <div className="text-2xl font-black text-primary italic tracking-tighter font-headline">DrinkHub</div>
                 {/* Desktop Nav */}
                 <nav className="hidden md:flex gap-6">
                     <a className="text-slate-600 hover:text-primary transition-colors duration-200 active:scale-95 flex items-center gap-1 font-label text-sm" href="#" onClick={(e) => { e.preventDefault(); navigate('/dashboard'); }}>
@@ -91,7 +91,7 @@ const Profile = () => {
                                     <h1 className="font-headline text-3xl md:text-4xl text-on-surface font-bold">{profileName}</h1>
                                     <p className="font-body text-base text-on-surface-variant flex items-center justify-center sm:justify-start gap-1">
                                         <span className="material-symbols-outlined text-secondary text-[18px]" style={{ fontVariationSettings: "'FILL' 1" }}>location_on</span>
-                                        SipSelect Lounge
+                                        DrinkHub Lounge
                                     </p>
 
                                     {/* AI Palate Summary injected into the bio area */}
@@ -300,3 +300,4 @@ const Profile = () => {
 };
 
 export default Profile;
+

@@ -46,7 +46,7 @@ const Signup = () => {
             <div className="w-full max-w-md relative z-10 flex flex-col">
                 {/* Logo/Brand Identity */}
                 <div className="text-center mb-10">
-                    <span className="font-headline text-5xl font-black italic text-primary tracking-tight">SipSelect</span>
+                    <span className="font-headline text-5xl font-black italic text-primary tracking-tight">DrinkHub</span>
                 </div>
 
                 {/* Glassmorphic Card */}
@@ -111,3 +111,4 @@ const Signup = () => {
 };
 
 export default Signup;
+

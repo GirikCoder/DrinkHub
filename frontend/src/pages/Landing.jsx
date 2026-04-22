@@ -12,7 +12,7 @@ const Landing = () => {
                     {/* Search hidden as per JSON */}
                 </div>
                 <div className="flex-1 flex justify-center">
-                    <span className="text-2xl font-black italic text-primary font-headline tracking-tight">SipSelect</span>
+                    <span className="text-2xl font-black italic text-primary font-headline tracking-tight">DrinkHub</span>
                 </div>
                 <div className="flex-1 flex justify-end items-center gap-4">
                     <button className="text-on-surface-variant hover:text-primary transition-colors duration-200" onClick={() => navigate('/login')}>
@@ -53,7 +53,7 @@ const Landing = () => {
                 {/* How It Works (Bento Grid) */}
                 <section className="space-y-10">
                     <div className="text-center space-y-1">
-                        <h2 className="font-headline text-3xl font-bold text-on-surface">The SipSelect Journey</h2>
+                        <h2 className="font-headline text-3xl font-bold text-on-surface">The DrinkHub Journey</h2>
                         <p className="font-body text-base text-on-surface-variant">Three steps to beverage perfection.</p>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -164,8 +164,8 @@ const Landing = () => {
             {/* Footer */}
             <footer className="w-full py-12 px-8 bg-surface-container-low border-t border-outline-variant/30 grid grid-cols-1 md:grid-cols-2 gap-8 items-center pb-32 md:pb-12">
                 <div className="flex flex-col space-y-4 text-center md:text-left">
-                    <span className="font-black text-primary text-2xl font-headline italic">SipSelect</span>
-                    <p className="text-on-surface-variant font-body text-sm">© 2026 SipSelect Beverage Group.</p>
+                    <span className="font-black text-primary text-2xl font-headline italic">DrinkHub</span>
+                    <p className="text-on-surface-variant font-body text-sm">© 2026 DrinkHub Beverage Group.</p>
                 </div>
                 <div className="flex flex-wrap gap-6 justify-center md:justify-end">
                     <a className="text-on-surface-variant hover:text-primary transition-colors font-body text-sm" href="#">Explore</a>
@@ -188,3 +188,4 @@ const Landing = () => {
 };
 
 export default Landing;
+

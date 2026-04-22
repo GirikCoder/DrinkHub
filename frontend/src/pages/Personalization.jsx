@@ -56,7 +56,7 @@ const Personalization = () => {
             <header className="bg-white/70 backdrop-blur-lg fixed top-0 w-full z-50 border-b border-white/20 shadow-sm flex justify-between items-center px-6 h-16 hidden md:flex">
                 <div className="flex-1"></div>
                 <div className="font-headline font-black italic text-primary text-2xl flex-1 text-center">
-                    SipSelect
+                    DrinkHub
                 </div>
                 <div className="flex-1 flex justify-end gap-4">
                     <button className="text-on-surface-variant hover:text-primary transition-colors duration-200">
@@ -257,8 +257,8 @@ const Personalization = () => {
             <footer className="bg-surface-container-lowest w-full py-12 px-8 border-t border-surface-container mt-12 pb-32 md:pb-12">
                 <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
                     <div className="flex flex-col gap-4 text-center md:text-left">
-                        <span className="font-black text-primary text-2xl italic">SipSelect</span>
-                        <p className="font-body text-sm text-on-surface-variant">© 2024 SipSelect Beverage Group.</p>
+                        <span className="font-black text-primary text-2xl italic">DrinkHub</span>
+                        <p className="font-body text-sm text-on-surface-variant">© 2024 DrinkHub Beverage Group.</p>
                     </div>
                     <div className="flex flex-wrap gap-6 justify-center md:justify-end">
                         <a className="font-body text-sm text-on-surface-variant hover:text-primary transition-colors" href="#">Explore</a>
@@ -278,3 +278,4 @@ const Personalization = () => {
 };
 
 export default Personalization;
+

@@ -17,7 +17,7 @@ const Evaluation = () => {
         <div className="bg-background text-on-background font-body antialiased min-h-screen flex flex-col pt-20">
             {/* Header */}
             <header className="fixed top-0 w-full z-50 bg-white/70 backdrop-blur-lg border-b border-white/20 shadow-sm flex justify-between items-center px-6 h-20 print:hidden">
-                <div className="text-2xl font-black text-primary italic tracking-tighter font-headline">SipSelect</div>
+                <div className="text-2xl font-black text-primary italic tracking-tighter font-headline">DrinkHub</div>
                 <nav className="hidden md:flex gap-6">
                     <a className="text-slate-600 hover:text-primary transition-colors duration-200 flex items-center gap-1 font-label text-sm" href="#" onClick={(e) => { e.preventDefault(); navigate('/dashboard'); }}>
                         <span className="material-symbols-outlined text-[18px]">explore</span> Explore
@@ -37,7 +37,7 @@ const Evaluation = () => {
                 <div className="mb-12 print:mb-8">
                     <h1 className="font-headline text-4xl md:text-5xl text-on-surface font-bold mb-4">System Evaluation</h1>
                     <p className="text-on-surface-variant text-lg max-w-3xl">
-                        Academic performance metrics and evaluation methodology for the SipSelect recommendation engine.
+                        Academic performance metrics and evaluation methodology for the DrinkHub recommendation engine.
                     </p>
                 </div>
 
@@ -133,3 +133,4 @@ const Evaluation = () => {
 };
 
 export default Evaluation;
+

@@ -59,7 +59,7 @@ const Login = () => {
                     <span className="material-symbols-outlined text-[48px] text-primary mb-3" style={{fontVariationSettings: "'FILL' 1"}}>
                         local_bar
                     </span>
-                    <span className="font-headline text-4xl font-black italic text-primary tracking-tight">SipSelect</span>
+                    <span className="font-headline text-4xl font-black italic text-primary tracking-tight">DrinkHub</span>
                 </div>
 
                 {/* Welcome Context */}
@@ -127,3 +127,4 @@ const Login = () => {
 };
 
 export default Login;
+
