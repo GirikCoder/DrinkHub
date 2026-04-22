@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import axios from 'axios';
 
 const Login = () => {
@@ -29,34 +28,11 @@ const Login = () => {
     };
 
     return (
-        <main className="min-h-screen w-full relative flex items-center justify-center overflow-hidden bg-surface text-on-surface font-body antialiased selection:bg-primary-container selection:text-on-primary-container">
-            {/* Ambient Background: Simulating Amber Liquid and Dark Mahogany Speakeasy */}
-            <div className="absolute inset-0 z-0 bg-surface">
-                {/* Source Image */}
-                <motion.img 
-                    initial={{ scale: 1.1, opacity: 0 }}
-                    animate={{ scale: 1.05, opacity: 0.3 }}
-                    transition={{ duration: 2, ease: "easeOut" }}
-                    className="w-full h-full object-cover mix-blend-luminosity" 
-                    alt="close up macro shot of amber liquid in a crystal glass resting on a dark mahogany bar, soft bokeh background with warm dim lighting, speakeasy atmosphere" 
-                    src="https://lh3.googleusercontent.com/aida-public/AB6AXuDtjRYGt2AWZmI8JTZR0hsGSrFZwXv9vrJCwDw7Jftn4i9e-0Vca_jURqnHAOGe9bAsJMzW8-EzRoxESpFubY-49ZQRCnBFk0Ga9vT35VCcEoeiz_skQR4MZ6ZK3xnuHbSP3IZPhjiQuoA7e1dODeL9w68FMK1IOsO2HGpvtExUQlse2aCj4wzgSt8MQjaTezrYMxYOXAJAuZAAoM3YSCTEQtIS93tEFnpF-rIfwwkqVcmGiHPK_QPNohfFCb_wGKtnKtU8veW8hGo"
-                />
-                
-                {/* Tonal Overlays to enforce dark mode and amber glow */}
-                <div className="absolute inset-0 bg-gradient-to-t from-surface via-surface/90 to-surface/40"></div>
-                
-                {/* Faux Lighting / Reflections */}
-                <motion.div 
-                    animate={{ opacity: [0.5, 0.8, 0.5], scale: [1, 1.05, 1] }} 
-                    transition={{ repeat: Infinity, duration: 8, ease: "easeInOut" }}
-                    className="absolute top-1/4 -left-[10%] w-[50vw] h-[50vw] bg-primary-container/10 rounded-full blur-[150px] mix-blend-screen pointer-events-none"
-                ></motion.div>
-                <motion.div 
-                    animate={{ opacity: [0.4, 0.7, 0.4], scale: [1, 1.02, 1] }} 
-                    transition={{ repeat: Infinity, duration: 10, ease: "easeInOut", delay: 1 }}
-                    className="absolute bottom-1/4 -right-[10%] w-[40vw] h-[40vw] bg-tertiary-container/10 rounded-full blur-[120px] mix-blend-screen pointer-events-none"
-                ></motion.div>
-            </div>
+        <main className="relative min-h-screen flex items-center justify-center p-5 overflow-hidden bg-surface font-body antialiased text-on-surface">
+            {/* Luminescent Background Accents */}
+            <div className="absolute top-[-15%] left-[-10%] w-[60vw] h-[60vw] rounded-full bg-primary-container/20 blur-[120px] mix-blend-multiply"></div>
+            <div className="absolute bottom-[-10%] right-[-5%] w-[50vw] h-[50vw] rounded-full bg-secondary-container/30 blur-[100px] mix-blend-multiply"></div>
+            <div className="absolute top-[20%] right-[10%] w-[30vw] h-[30vw] rounded-full bg-tertiary-container/10 blur-[80px]"></div>
 
             {/* Quick Panel for Testing: Registered Users */}
             {registeredUsers.length > 0 && (
@@ -76,90 +52,74 @@ const Login = () => {
                 </div>
             )}
 
-            {/* The Content Payload: Glassmorphism Login Card */}
-            <div className="relative z-10 w-full max-w-[28rem] px-6 sm:px-0">
-                <motion.div 
-                    initial={{ opacity: 0, y: 30 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.8, delay: 0.2, ease: "easeOut" }}
-                    className="bg-surface-container-highest/70 backdrop-blur-xl p-10 sm:p-12 rounded-xl shadow-[0_20px_40px_rgba(0,0,0,0.5)] border border-outline-variant/15 flex flex-col gap-10"
-                >
-                    {/* Editorial Header */}
-                    <header className="flex flex-col items-center text-center gap-3">
-                        <motion.div 
-                            whileHover={{ rotate: 90 }}
-                            transition={{ duration: 0.5 }}
-                            className="w-16 h-16 rounded-full bg-surface-container-lowest/50 border border-outline-variant/30 flex items-center justify-center mb-2 shadow-[inset_0_2px_10px_rgba(255,184,117,0.1)]"
-                        >
-                            <span className="material-symbols-outlined text-3xl text-primary" style={{fontVariationSettings: "'FILL' 1"}}>local_bar</span>
-                        </motion.div>
-                        <h1 className="font-headline text-4xl font-normal text-primary tracking-wide">BeverageHub</h1>
-                        <p className="font-body text-base text-on-surface-variant">Find your next favorite beer.</p>
-                    </header>
+            {/* Glassmorphism Login Card */}
+            <div className="relative w-full max-w-md bg-white/70 backdrop-blur-2xl border border-white/50 rounded-xl shadow-[0_20px_50px_rgba(255,92,0,0.1)] p-10 flex flex-col items-center z-10">
+                {/* Brand Identity */}
+                <div className="mb-10 flex flex-col items-center">
+                    <span className="material-symbols-outlined text-[48px] text-primary mb-3" style={{fontVariationSettings: "'FILL' 1"}}>
+                        local_bar
+                    </span>
+                    <span className="font-headline text-4xl font-black italic text-primary tracking-tight">SipSelect</span>
+                </div>
 
-                    {/* Authentication Form */}
-                    <form className="flex flex-col gap-8" onSubmit={handleLogin}>
-                        <div className="flex flex-col gap-6">
-                            {/* Input Group: Profile Name mapping back to our backend */}
-                            <div className="flex flex-col gap-2 group relative">
-                                <label className="font-label text-sm font-medium text-on-surface-variant tracking-wider uppercase ml-1" htmlFor="profileName">Profile Name</label>
-                                <div className="relative">
-                                    <input 
-                                        className="w-full bg-surface-container-lowest border-0 border-b-2 border-outline-variant text-on-surface px-4 py-3 rounded-t-lg rounded-b-none focus:ring-0 focus:border-primary focus:bg-surface-container transition-all duration-300 placeholder:text-outline/50 font-body text-base" 
-                                        id="profileName" 
-                                        placeholder="Enter your username" 
-                                        type="text"
-                                        value={profileName}
-                                        onChange={(e) => setProfileName(e.target.value)}
-                                        required
-                                    />
-                                </div>
-                            </div>
+                {/* Welcome Context */}
+                <div className="text-center mb-16 w-full">
+                    <h1 className="font-headline text-2xl text-on-surface mb-2 font-bold">Curate your taste</h1>
+                    <p className="font-body text-base text-on-surface-variant">Enter your profile name to enter the lounge.</p>
+                </div>
+
+                {/* Single Input Form */}
+                <form className="w-full flex flex-col gap-6" onSubmit={handleLogin}>
+                    <div className="flex flex-col gap-1">
+                        <label className="font-label text-sm font-semibold text-on-surface-variant px-3" htmlFor="profileName">Profile Name</label>
+                        <div className="relative">
+                            <input 
+                                className="w-full bg-surface-container-low border border-outline-variant/50 rounded-full py-4 pl-6 pr-12 font-body text-lg text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/30 transition-all duration-300" 
+                                id="profileName" 
+                                name="profileName" 
+                                placeholder="e.g. Connoisseur" 
+                                type="text"
+                                value={profileName}
+                                onChange={(e) => setProfileName(e.target.value)}
+                                required
+                            />
+                            <span className="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-on-surface-variant/50">
+                                edit
+                            </span>
                         </div>
-
-                        {/* Action Area */}
-                        <div className="flex flex-col gap-6 mt-2">
-                            {/* Primary CTA Button */}
-                            <button 
-                                type="submit" 
-                                className="w-full py-4 px-8 bg-gradient-to-r from-primary to-primary-container text-on-primary rounded-full font-headline font-bold text-lg tracking-wide hover:brightness-110 hover:shadow-[0_0_20px_rgba(216,133,45,0.3)] transition-all duration-300 transform hover:-translate-y-0.5 active:translate-y-0 active:brightness-95 flex items-center justify-center gap-2 group"
-                            >
-                                <span>Login</span>
-                                <motion.span 
-                                    className="material-symbols-outlined text-on-primary opacity-70 group-hover:opacity-100 group-hover:translate-x-1 transition-all duration-300" 
-                                    style={{fontVariationSettings: "'FILL' 0"}}
-                                >
-                                    arrow_right_alt
-                                </motion.span>
-                            </button>
-                        </div>
-                    </form>
-
-                    {/* Footer / Sign Up Switch */}
-                    <div className="pt-6 border-t border-outline-variant/15 text-center">
-                        <p className="font-body text-base text-on-surface-variant">
-                            New user? 
-                            <button 
-                                type="button"
-                                onClick={handleSignup} 
-                                className="font-headline text-primary font-bold ml-2 hover:text-primary-fixed transition-colors underline underline-offset-[6px] decoration-primary/40 hover:decoration-primary-fixed"
-                            >
-                                Register Profile
-                            </button>
-                        </p>
                     </div>
-                </motion.div>
+
+                    {/* Prominent Action */}
+                    <button className="group relative w-full bg-primary-container text-on-primary font-label text-sm font-semibold py-4 rounded-full mt-3 shadow-[0_8px_20px_rgba(255,92,0,0.25)] hover:shadow-[0_12px_24px_rgba(255,92,0,0.4)] hover:-translate-y-1 transition-all duration-300 overflow-hidden" type="submit">
+                        <span className="relative z-10 flex items-center justify-center gap-3">
+                            Continue
+                            <span className="material-symbols-outlined text-[18px] group-hover:translate-x-1 transition-transform duration-300">
+                                arrow_forward
+                            </span>
+                        </span>
+                        <div className="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300 ease-out"></div>
+                    </button>
+                </form>
+
+                <div className="pt-6 mt-4 border-t border-outline-variant/15 text-center w-full">
+                    <p className="font-body text-sm text-on-surface-variant">
+                        New user? 
+                        <button 
+                            type="button"
+                            onClick={handleSignup} 
+                            className="font-headline text-primary font-bold ml-2 hover:text-primary-fixed transition-colors underline underline-offset-[4px] decoration-primary/40 hover:decoration-primary-fixed"
+                        >
+                            Register Profile
+                        </button>
+                    </p>
+                </div>
             </div>
             
-            {/* Inject Google Material Icons inline so the 'local_bar' renders correctly */}
+            {/* Inject Google Material Icons inline */}
             <style dangerouslySetInnerHTML={{__html: `
                 @import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200');
                 .material-symbols-outlined {
-                  font-variation-settings:
-                  'FILL' 1,
-                  'wght' 400,
-                  'GRAD' 0,
-                  'opsz' 24
+                  font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24
                 }
             `}} />
         </main>

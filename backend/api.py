@@ -66,9 +66,8 @@ def _safe_float(val):
         if '/' in val:
             try:
                 num, den = val.split('/', 1)
-                # If rating is a fraction like "13/20", we calculate the decimal 
-                # (multiplying by 5 is not necessary just for sorting, but we can return it raw)
-                return float(num) / float(den)
+                # Normalize any fractional rating (e.g. 13/20) to a 5-point scale
+                return round((float(num) / float(den)) * 5, 2)
             except Exception:
                 return 0.0
         try:
@@ -254,7 +253,12 @@ def get_user_profile(user_id: str):
                 "id": str(r.get("beer/beerId", "")),
                 "name": r.get("beer/name", "Unknown"),
                 "style": r.get("beer/style", ""),
-                "rating": r.get("review/overall", 0),
+                "rating": _safe_float(r.get("review/overall", 0)),
+                "aroma": _safe_float(r.get("review/aroma", 0)),
+                "taste": _safe_float(r.get("review/taste", 0)),
+                "appearance": _safe_float(r.get("review/appearance", 0)),
+                "palate": _safe_float(r.get("review/palate", 0)),
+                "text": r.get("review/text", "")
             }
             for r in reviews
         ]

@@ -19,6 +19,11 @@ const getDrinkImage = (name) => {
     return `http://localhost:8000/api/image?q=${encodeURIComponent(name || 'beer')}`;
 };
 
+const safeNum = (val) => {
+    const parsed = parseFloat(val);
+    return isNaN(parsed) ? 0 : parsed;
+};
+
 // Clean up agent prefixes from backend response
 const cleanText = (text) => {
     return (text || '')
@@ -76,7 +81,6 @@ const FormatMessage = ({ text }) => {
     return <p className="leading-relaxed">{parseBold(cleaned.replace(/^[-•]\s*/, ''))}</p>;
 };
 
-
 const Dashboard = () => {
     const navigate = useNavigate();
     const [profileName, setProfileName] = useState('');
@@ -88,7 +92,7 @@ const Dashboard = () => {
     const [globalDrinks, setGlobalDrinks] = useState([]);
     const [recommendedDrinks, setRecommendedDrinks] = useState([]);
     const [recsLoading, setRecsLoading] = useState(false);
-    const [recLimit, setRecLimit] = useState(10); // NEW: State for recommendation count
+    const [recLimit, setRecLimit] = useState(10);
 
     const [searchQuery, setSearchQuery] = useState('');
     const [searchResults, setSearchResults] = useState([]);
@@ -114,13 +118,13 @@ const Dashboard = () => {
             const formattedHistory = userData.reviews.map(rev => ({
                 id: rev["beer/beerId"],
                 name: rev["beer/name"],
-                rating: rev["review/overall"],
+                rating: safeNum(rev["review/overall"]),
                 metrics: {
-                    aroma: rev["review/aroma"],
-                    taste: rev["review/taste"],
-                    appearance: rev["review/appearance"],
-                    palate: rev["review/palate"],
-                    overall: rev["review/overall"]
+                    aroma: safeNum(rev["review/aroma"]),
+                    taste: safeNum(rev["review/taste"]),
+                    appearance: safeNum(rev["review/appearance"]),
+                    palate: safeNum(rev["review/palate"]),
+                    overall: safeNum(rev["review/overall"])
                 },
                 reviewText: rev["review/text"],
                 style: rev["beer/style"],
@@ -136,7 +140,7 @@ const Dashboard = () => {
             .map(item => ({
                 id: item.beer_id,
                 name: item.beer_name,
-                rating: item.averages?.overall || 0,
+                rating: safeNum(item.averages?.overall),
                 metrics: item.averages,
                 reviewText: item.llm_summary,
                 isGlobal: true
@@ -150,7 +154,6 @@ const Dashboard = () => {
         chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }, [messages]);
 
-    // Instant Click Handler (No API required)
     const handleDrinkClick = (drink) => {
         setSelectedDrinkInfo(drink);
     };
@@ -188,7 +191,6 @@ const Dashboard = () => {
         }
     };
 
-    // Correctly mapped Agent 3 Recommendation Fetcher
     const handleFetchRecommendations = async (limit = recLimit) => {
         setViewMode('foryou');
         setRecsLoading(true);
@@ -197,7 +199,7 @@ const Dashboard = () => {
             const formattedRecs = (res.data.drinks || []).map(drink => ({
                 id: drink.id,
                 name: drink.name,
-                rating: drink.rating,
+                rating: safeNum(drink.rating),
                 metrics: drink.averages || {},
                 reviewText: drink.llm_summary || "",
                 isRecommendation: true
@@ -250,396 +252,409 @@ const Dashboard = () => {
     const currentDrinks = viewMode === 'history' ? historyDrinks : viewMode === 'foryou' ? recommendedDrinks : viewMode === 'search' ? searchResults : globalDrinks;
 
     return (
-        <div className="antialiased flex h-screen overflow-hidden bg-surface text-on-surface font-body">
+        <div className="bg-background text-on-background font-body antialiased min-h-screen flex flex-col pb-24 md:pb-0 pt-20 overflow-hidden">
 
-            {/* Sidebar */}
-            <nav className="w-64 fixed left-0 h-full bg-surface-container-low/90 backdrop-blur-3xl border-r border-outline-variant/30 text-primary font-body text-sm uppercase tracking-widest shadow-[10px_0_30px_rgba(74,46,42,0.05)] z-40 py-8 hidden md:flex flex-col">
-                <div className="px-6 mb-12">
-                    <h1 className="font-headline text-on-surface text-2xl font-bold tracking-wider">BeverageHub</h1>
-                    <p className="text-on-surface-variant text-xs mt-1 lowercase tracking-normal">Your Personal Guide</p>
-                </div>
-
-                <div className="flex flex-col flex-grow">
-                    <button
-                        onClick={() => setActiveTab('bar')}
-                        className={`flex items-center gap-4 py-4 px-6 text-left transition-all duration-300 ease-in-out border-l-4
-                            ${activeTab === 'bar' ? 'text-primary bg-surface-container border-primary rounded-r-full' : 'text-on-surface-variant border-transparent hover:bg-surface-container hover:text-primary'}
-                        `}
-                    >
-                        <span className="material-symbols-outlined" style={activeTab === 'bar' ? { fontVariationSettings: "'FILL' 1" } : {}}>local_bar</span>
-                        Browse Beers
-                    </button>
-
-                    <button
-                        onClick={() => setActiveTab('sommelier')}
-                        className={`flex items-center gap-4 py-4 px-6 text-left transition-all duration-300 ease-in-out border-l-4 mt-2
-                            ${activeTab === 'sommelier' ? 'text-primary bg-surface-container border-primary rounded-r-full' : 'text-on-surface-variant border-transparent hover:bg-surface-container hover:text-primary'}
-                        `}
-                    >
-                        <span className="material-symbols-outlined" style={activeTab === 'sommelier' ? { fontVariationSettings: "'FILL' 1" } : {}}>chat_bubble</span>
-                        AI Assistant
-                    </button>
-
-                    <button
-                        onClick={() => navigate('/profile')}
-                        className="flex items-center gap-4 py-4 px-6 text-left transition-all duration-300 ease-in-out border-l-4 mt-2 text-on-surface-variant border-transparent hover:bg-surface-container hover:text-primary"
-                    >
-                        <span className="material-symbols-outlined">person</span>
-                        My Profile
-                    </button>
-                </div>
-
-                <div className="px-6 mt-auto">
-                    <button onClick={() => { localStorage.removeItem('profileName'); navigate('/'); }} className="w-full bg-surface-container border border-outline-variant text-on-surface-variant hover:text-white rounded-full py-3 px-4 font-bold transition-all duration-300">
+            {/* TopAppBar */}
+            <header className="fixed top-0 w-full z-50 bg-white/70 backdrop-blur-lg border-b border-white/20 shadow-[0_4px_20px_-5px_rgba(255,92,0,0.1)] flex justify-between items-center px-6 h-20">
+                <div className="text-2xl font-black text-primary italic tracking-tighter font-headline">SipSelect</div>
+                {/* Desktop Nav */}
+                <nav className="hidden md:flex gap-6">
+                    <a className="text-primary font-bold hover:text-primary-container transition-colors duration-200 active:scale-95 flex items-center gap-1 font-label text-sm" href="#">
+                        <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 1" }}>explore</span>
+                        Explore
+                    </a>
+                    <a className="text-slate-600 hover:text-primary transition-colors duration-200 active:scale-95 flex items-center gap-1 font-label text-sm" href="#" onClick={(e) => { e.preventDefault(); navigate('/onboarding'); }}>
+                        <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 0" }}>tune</span>
+                        Palate
+                    </a>
+                    <a className="text-slate-600 hover:text-primary transition-colors duration-200 active:scale-95 flex items-center gap-1 font-label text-sm" href="#" onClick={(e) => { e.preventDefault(); navigate('/profile'); }}>
+                        <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 0" }}>person</span>
+                        Profile
+                    </a>
+                    <a className="text-slate-600 hover:text-primary transition-colors duration-200 active:scale-95 flex items-center gap-1 font-label text-sm" href="#" onClick={(e) => { e.preventDefault(); navigate('/metrics'); }}>
+                        <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 0" }}>analytics</span>
+                        Metrics
+                    </a>
+                </nav>
+                <div className="flex items-center gap-3">
+                    <button onClick={() => { localStorage.removeItem('profileName'); navigate('/'); }} className="hidden md:flex items-center gap-1 text-on-surface-variant hover:text-primary transition-colors duration-200 active:scale-95 font-label text-xs uppercase tracking-wider mr-4">
                         Logout
                     </button>
-                </div>
-            </nav>
-
-            {/* Mobile TopBar */}
-            <header className="md:hidden fixed top-0 w-full z-50 flex justify-between items-center px-6 h-20 bg-surface-container-low/90 backdrop-blur-md text-on-surface shadow-sm border-b border-outline-variant/30">
-                <div className="text-xl font-bold font-headline text-primary">BeverageHub</div>
-                <div className="flex gap-4">
-                    <button onClick={() => setActiveTab('bar')} className={`${activeTab === 'bar' ? 'text-primary' : 'text-on-surface-variant'}`}><span className="material-symbols-outlined">local_bar</span></button>
-                    <button onClick={() => setActiveTab('sommelier')} className={`${activeTab === 'sommelier' ? 'text-primary' : 'text-on-surface-variant'}`}><span className="material-symbols-outlined">chat_bubble</span></button>
-                    <button onClick={() => navigate('/profile')} className="text-on-surface-variant hover:text-primary transition-colors"><span className="material-symbols-outlined">person</span></button>
+                    <button className="text-primary hover:text-primary-container transition-colors duration-200 active:scale-95">
+                        <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 0" }}>notifications</span>
+                    </button>
+                    <button className="text-primary hover:text-primary-container transition-colors duration-200 active:scale-95">
+                        <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 0" }}>shopping_bag</span>
+                    </button>
+                    <img alt="User profile" className="w-10 h-10 rounded-full object-cover border-2 border-white ml-2 hidden md:block shadow-sm" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBoe3_YQFLraL88vX6hK3uSGKB--PnZy76HTII5fqGKIu--Y0BhAEevuLjrmq8znArOAFpMkJW-APqsCZ6jdwYvu2UB38IrQdjsUV0qfC67zYyoyvcPHbSPWpHDvKxz6WBi61j8SYvYuhVAXamNZTLsmhx7aNtKQG5YDHDcVaLIaOeHui5QCojsi9FBtIbur865Sm775-bdmh6G65tKg_pCFuhZLCKnvV5SvWPUy-5nxeImsS6eHwFFk5qMl6yR7a9NY_zIINlwQRqi" />
                 </div>
             </header>
 
-            {/* Main Content */}
-            <main className="flex-grow md:ml-64 relative min-h-screen pt-20 md:pt-0 overflow-hidden w-full">
-                {/* Background */}
-                <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none bg-surface">
-                    <div className="absolute inset-0 bg-gradient-to-br from-surface-container-low via-surface to-surface-container opacity-50"></div>
-                    <div className="absolute inset-0 shadow-[inset_0_0_150px_rgba(46,74,66,0.08)]"></div>
+            {/* Main Content Area */}
+            <main className="flex-grow w-full max-w-[96%] mx-auto px-2 md:px-4 py-8 flex flex-col h-full relative z-10">
+
+                {/* Main Toggle (Bar vs Sommelier) */}
+                <div className="flex justify-center w-full mb-8 shrink-0">
+                    <div className="bg-white/60 backdrop-blur-xl rounded-full p-1 flex items-center shadow-sm border border-white/50">
+                        <button onClick={() => setActiveTab('bar')} className={`rounded-full px-6 py-2.5 font-label text-sm uppercase tracking-widest transition-all flex items-center gap-2 ${activeTab === 'bar' ? "bg-primary text-white shadow-md" : "text-on-surface-variant hover:text-on-surface"}`}>
+                            <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: activeTab === 'bar' ? "'FILL' 1" : "'FILL' 0" }}>local_bar</span> Browse
+                        </button>
+                        <button onClick={() => setActiveTab('sommelier')} className={`rounded-full px-6 py-2.5 font-label text-sm uppercase tracking-widest transition-all flex items-center gap-2 ${activeTab === 'sommelier' ? "bg-primary text-white shadow-md" : "text-on-surface-variant hover:text-on-surface"}`}>
+                            <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: activeTab === 'sommelier' ? "'FILL' 1" : "'FILL' 0" }}>chat_bubble</span> Sommelier
+                        </button>
+                    </div>
                 </div>
 
-                <div className="relative z-10 w-full h-full p-6 md:p-12 flex flex-col">
-                    <AnimatePresence mode="wait">
+                <AnimatePresence mode="wait">
+                    {/* ==================== THE BAR ==================== */}
+                    {activeTab === 'bar' && (
+                        <motion.div
+                            key="bar"
+                            initial={{ opacity: 0, x: -20 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            exit={{ opacity: 0, x: -20 }}
+                            transition={{ duration: 0.4 }}
+                            className="flex-grow flex flex-col min-h-0"
+                        >
+                            <div className="flex flex-col xl:flex-row justify-between items-start xl:items-end mb-8 gap-6 w-full shrink-0">
+                                <div>
+                                    <h2 className="font-headline text-4xl md:text-5xl text-on-surface tracking-wide mb-2 font-bold">{viewMode === 'foryou' ? 'For You' : viewMode === 'search' ? 'Search Results' : 'Browse Beers'}</h2>
+                                    <p className="text-on-surface-variant text-lg max-w-md">
+                                        {viewMode === 'history' ? "Drinks you've tried and rated." : viewMode === 'foryou' ? "Personalized picks based on your taste profile." : viewMode === 'search' ? `Showing results for "${searchQuery}"` : "Top picks from the collection."}
+                                    </p>
+                                </div>
+                                <div className="flex flex-col items-end gap-4 w-full xl:w-auto">
+                                    <form onSubmit={handleSearch} className="flex bg-white/60 backdrop-blur-xl rounded-full overflow-hidden shadow-sm border border-white/50 w-full md:w-80">
+                                        <input
+                                            type="text"
+                                            placeholder="Search drinks..."
+                                            value={searchQuery}
+                                            onChange={(e) => setSearchQuery(e.target.value)}
+                                            className="bg-transparent border-none outline-none text-on-surface px-6 py-3 font-body text-sm w-full focus:ring-0"
+                                        />
+                                        <button type="submit" className="px-5 text-primary hover:bg-surface-container-low transition-colors flex items-center justify-center border-l border-white/30">
+                                            <span className="material-symbols-outlined text-lg">search</span>
+                                        </button>
+                                    </form>
+                                    <div className="bg-white/60 backdrop-blur-xl rounded-full p-1.5 flex flex-wrap items-center shadow-sm border border-white/50">
+                                        <button
+                                            onClick={() => setViewMode('history')}
+                                            className={`rounded-full px-5 py-2 font-label text-xs uppercase tracking-widest transition-all ${viewMode === 'history' ? "bg-white text-primary shadow-sm" : "text-on-surface-variant hover:text-on-surface"}`}
+                                        >My Ratings</button>
+                                        <button
+                                            onClick={() => setViewMode('global')}
+                                            className={`rounded-full px-5 py-2 font-label text-xs uppercase tracking-widest transition-all ${viewMode === 'global' ? "bg-white text-primary shadow-sm" : "text-on-surface-variant hover:text-on-surface"}`}
+                                        >Top Picks</button>
 
-                        {/* ==================== THE BAR ==================== */}
-                        {activeTab === 'bar' && (
-                            <motion.div
-                                key="bar"
-                                initial={{ opacity: 0, x: -20 }}
-                                animate={{ opacity: 1, x: 0 }}
-                                exit={{ opacity: 0, x: -20 }}
-                                transition={{ duration: 0.4 }}
-                                className="flex-grow flex flex-col h-full"
-                            >
-                                <div className="flex flex-col xl:flex-row justify-between items-start xl:items-end mb-8 gap-6 w-full">
-                                    <div>
-                                        <h2 className="font-headline text-5xl md:text-7xl text-primary tracking-wide mb-2" style={{ textShadow: "0 4px 20px rgba(139,26,16,0.1)" }}>{viewMode === 'foryou' ? 'For You' : viewMode === 'search' ? 'Search Results' : 'Browse Beers'}</h2>
-                                        <p className="text-on-surface-variant text-lg max-w-md">
-                                            {viewMode === 'history' ? "Drinks you've tried and rated." : viewMode === 'foryou' ? "Personalised picks based on your taste profile." : viewMode === 'search' ? `Showing results for "${searchQuery}"` : "Top picks from the collection."}
-                                        </p>
-                                    </div>
-                                    <div className="flex flex-col items-end gap-4 w-full xl:w-auto">
-                                        <form onSubmit={handleSearch} className="flex bg-surface-container-high rounded-full overflow-hidden shadow-lg border border-outline-variant/15 w-full md:w-80">
-                                            <input
-                                                type="text"
-                                                placeholder="Search drinks..."
-                                                value={searchQuery}
-                                                onChange={(e) => setSearchQuery(e.target.value)}
-                                                className="bg-transparent border-none outline-none text-on-surface px-6 py-3 font-body text-sm w-full focus:ring-0"
-                                            />
-                                            <button type="submit" className="px-5 text-primary hover:bg-surface-container-highest transition-colors flex items-center justify-center border-l border-outline-variant/15">
-                                                <span className="material-symbols-outlined text-lg">search</span>
+                                        <div className="flex items-center">
+                                            <button
+                                                onClick={() => handleFetchRecommendations(recLimit)}
+                                                className={`rounded-full px-5 py-2 font-label text-xs uppercase tracking-widest transition-all flex items-center gap-1.5 ${viewMode === 'foryou' ? "bg-white text-primary shadow-sm" : "text-on-surface-variant hover:text-on-surface"}`}
+                                            >
+                                                <span className="material-symbols-outlined text-sm" style={{ fontVariationSettings: "'FILL' 1" }}>auto_awesome</span>
+                                                For You
                                             </button>
-                                        </form>
-                                        <div className="bg-surface-container-high rounded-full p-1.5 flex flex-wrap items-center shadow-lg border border-outline-variant/15">
-                                            <button
-                                                onClick={() => setViewMode('history')}
-                                                className={`rounded-full px-6 py-2.5 font-label text-sm uppercase tracking-widest transition-all ${viewMode === 'history' ? "bg-surface-container-highest text-primary shadow-md" : "text-on-surface-variant hover:text-on-surface"}`}
-                                            >My Ratings</button>
-                                            <button
-                                                onClick={() => setViewMode('global')}
-                                                className={`rounded-full px-6 py-2.5 font-label text-sm uppercase tracking-widest transition-all ${viewMode === 'global' ? "bg-surface-container-highest text-primary shadow-md" : "text-on-surface-variant hover:text-on-surface"}`}
-                                            >Top Picks</button>
-
-                                            {/* Dynamic Filter Section for "For You" */}
-                                            <div className="flex items-center">
-                                                <button
-                                                    onClick={() => handleFetchRecommendations(recLimit)}
-                                                    className={`rounded-full px-6 py-2.5 font-label text-sm uppercase tracking-widest transition-all flex items-center gap-1.5 ${viewMode === 'foryou' ? "bg-surface-container-highest text-primary shadow-md" : "text-on-surface-variant hover:text-on-surface"}`}
+                                            {viewMode === 'foryou' && (
+                                                <select
+                                                    value={recLimit}
+                                                    onChange={(e) => {
+                                                        const newLimit = parseInt(e.target.value);
+                                                        setRecLimit(newLimit);
+                                                        handleFetchRecommendations(newLimit);
+                                                    }}
+                                                    className="bg-transparent text-primary text-xs font-label outline-none border border-outline-variant/30 rounded-full px-2 py-1 ml-1 mr-1 appearance-none text-center cursor-pointer hover:bg-white/50 transition-colors"
                                                 >
-                                                    <span className="material-symbols-outlined text-sm" style={{ fontVariationSettings: "'FILL' 1" }}>auto_awesome</span>
-                                                    For You
-                                                </button>
-                                                {viewMode === 'foryou' && (
-                                                    <select
-                                                        value={recLimit}
-                                                        onChange={(e) => {
-                                                            const newLimit = parseInt(e.target.value);
-                                                            setRecLimit(newLimit);
-                                                            handleFetchRecommendations(newLimit);
-                                                        }}
-                                                        className="bg-transparent text-primary text-sm font-label outline-none border border-outline-variant/30 rounded-full px-2 py-1 ml-2 mr-2 appearance-none text-center cursor-pointer hover:bg-surface-container-highest transition-colors"
-                                                    >
-                                                        <option value="5">5</option>
-                                                        <option value="10">10</option>
-                                                        <option value="20">20</option>
-                                                    </select>
-                                                )}
-                                            </div>
+                                                    <option value="5">5</option>
+                                                    <option value="10">10</option>
+                                                    <option value="20">20</option>
+                                                </select>
+                                            )}
                                         </div>
                                     </div>
                                 </div>
+                            </div>
 
-                                {/* Draggable Carousel */}
-                                <div className="flex-grow relative overflow-hidden -mx-6 md:-mx-12 cursor-grab active:cursor-grabbing flex items-center" ref={sliderRef}>
-                                    {recsLoading || isSearching ? (
-                                        <div className="w-full flex flex-col items-center justify-center gap-4">
-                                            <div className="w-12 h-12 border-4 border-outline-variant border-t-primary rounded-full animate-spin"></div>
-                                            <p className="text-on-surface-variant uppercase tracking-widest text-sm">{isSearching ? "Searching..." : "Finding your perfect beers..."}</p>
-                                        </div>
-                                    ) : currentDrinks.length === 0 ? (
-                                        <div className="w-full text-center text-outline-variant italic px-12 text-lg">
-                                            {viewMode === 'search' ? "No drinks found for your search." : "You haven't rated anything yet. Please rate some drinks to get better preferences!"}
-                                        </div>
-                                    ) : (
-                                        <motion.div
-                                            drag="x"
-                                            dragConstraints={sliderRef}
-                                            className="flex gap-12 px-12 md:px-24 items-center pl-[20vw] pr-[20vw]"
-                                        >
-                                            {currentDrinks.map((drink, idx) => (
-                                                <motion.div
-                                                    key={`drink-${drink.id}-${idx}`}
-                                                    whileHover={{ y: -15, scale: 1.02 }}
-                                                    onClick={() => handleDrinkClick(drink)}
-                                                    className="flex-shrink-0 w-64 md:w-[22rem] group cursor-pointer"
-                                                >
-                                                    <div className="relative h-[450px] flex flex-col items-center justify-end pb-4">
-                                                        <div className="absolute inset-x-0 bottom-0 top-1/2 bg-primary/5 group-hover:bg-primary/10 blur-3xl rounded-full transition-colors duration-500 pointer-events-none"></div>
-
-                                                        <div className="h-64 w-full flex items-center justify-center mb-6">
-                                                            <img
-                                                                draggable="false"
-                                                                className="h-full w-48 object-cover rounded-xl shadow-xl border border-outline-variant/30 z-10 pointer-events-none group-hover:shadow-[0_0_40px_rgba(255,81,47,0.3)] transition-all duration-500"
-                                                                src={getDrinkImage(drink.name)}
-                                                                alt={decodeHTMLEntities(drink.name)}
-                                                            />
-                                                        </div>
-
-                                                        <div className="text-center z-20 flex flex-col justify-start px-2 mt-2">
-                                                            <span className="block font-headline text-primary text-2xl group-hover:text-primary-container transition-colors line-clamp-2" style={{ textShadow: "0 2px 10px rgba(0,0,0,1)" }}>
-                                                                {decodeHTMLEntities(drink.name)}
-                                                            </span>
-                                                            {historyDrinks.some(hd => hd.id === drink.id) ? (
-                                                                <div className="flex items-center justify-center gap-1 font-label text-on-surface-variant text-sm mt-2">
-                                                                    <span className="material-symbols-outlined text-lg text-secondary" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
-                                                                    <span className="text-secondary font-bold">{historyDrinks.find(hd => hd.id === drink.id).rating}</span>
-                                                                    <span className="ml-1 text-xs opacity-60">(Rated)</span>
-                                                                </div>
-                                                            ) : (
-                                                                <div className="flex items-center justify-center gap-1 font-label text-on-surface-variant text-sm mt-2" onClick={(e) => e.stopPropagation()}>
-                                                                    {[1, 2, 3, 4, 5].map((star) => (
-                                                                        <button
-                                                                            key={star}
-                                                                            onClick={() => handleDirectRate(drink, star)}
-                                                                            className="hover:scale-125 transition-transform p-1"
-                                                                        >
-                                                                            <span className="material-symbols-outlined text-lg text-outline-variant hover:text-secondary" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
-                                                                        </button>
-                                                                    ))}
-                                                                    <span className="ml-2 text-xs opacity-60">
-                                                                        ({drink.rating ? `${drink.rating} / 5` : "New"})
-                                                                    </span>
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    </div>
-                                                </motion.div>
-                                            ))}
-                                        </motion.div>
-                                    )}
-                                </div>
-                            </motion.div>
-                        )}
-
-                        {/* ==================== SOMMELIER (Chat) ==================== */}
-                        {activeTab === 'sommelier' && (
-                            <motion.div
-                                key="sommelier"
-                                initial={{ opacity: 0, scale: 0.95 }}
-                                animate={{ opacity: 1, scale: 1 }}
-                                exit={{ opacity: 0, scale: 0.95 }}
-                                transition={{ duration: 0.4 }}
-                                className="flex gap-6 flex-grow h-[calc(100vh-10rem)]"
-                            >
-                                {/* Chat Panel */}
-                                <aside className="flex-1 bg-surface-container-low/40 backdrop-blur-xl rounded-xl flex flex-col border border-outline-variant/20 overflow-hidden shadow-[0_20px_40px_rgba(0,0,0,0.4)]">
-                                    <div className="p-5 border-b border-outline-variant/30 bg-surface-container-low/50 flex items-center gap-4">
-                                        <div className="w-12 h-12 rounded-full bg-surface-container-lowest flex items-center justify-center border border-outline-variant/50 shadow-inner overflow-hidden">
-                                            <img src="https://lh3.googleusercontent.com/aida-public/AB6AXuCwxFUs3aj-Ort-uRwsBp2z7QI1oAu6c3m654GZNBzB6n7MPwU6eraRReVvqZANYeB5TL28KEx9jcsh1Lwp4kHynLYso3iudjrPSIrtL567U05odow58qQlFwsOPxlFlu6mVRj-OwjIlsosyv6yKWDqHBzzt-HspvxtWoqOh0YKqf7IDIC0bk1C5j8sHWg5gjK9c5RR9p57D6i7xxEx3KWgA5wXqtQPoa_X-hZxCYV9aJnhEnEaXTiDJwUfekYJMlb9wiN5RcCrlU8" alt="Sommelier" className="w-full h-full object-cover" />
-                                        </div>
-                                        <div>
-                                            <h3 className="font-headline text-lg text-on-surface">AI Assistant</h3>
-                                            <p className="text-xs text-tertiary">Ask me anything</p>
-                                        </div>
+                            {/* Scrolling Grid */}
+                            <div className="flex-grow overflow-y-auto hide-scrollbar pb-10 w-full relative">
+                                {recsLoading || isSearching ? (
+                                    <div className="w-full h-full flex flex-col items-center justify-center gap-4 py-20">
+                                        <div className="w-12 h-12 border-4 border-outline-variant border-t-primary rounded-full animate-spin"></div>
+                                        <p className="text-on-surface-variant uppercase tracking-widest text-sm">{isSearching ? "Searching..." : "Finding your perfect beers..."}</p>
                                     </div>
-
-                                    <div className="flex-1 overflow-y-auto p-6 space-y-6 flex flex-col hide-scrollbar">
-                                        {messages.map((msg, idx) => (
-                                            msg.author === 'user' ? (
-                                                <div key={idx} className="self-end max-w-[85%]">
-                                                    <div className="bg-surface-container-lowest text-on-surface p-4 rounded-t-xl rounded-bl-xl rounded-br-sm border border-outline-variant/20 shadow-sm">
-                                                        <p className="font-body text-sm">{msg.text}</p>
+                                ) : currentDrinks.length === 0 ? (
+                                    <div className="w-full text-center text-outline-variant italic py-20 text-lg">
+                                        {viewMode === 'search' ? "No drinks found for your search." : "You haven't rated anything yet. Please rate some drinks to get better preferences!"}
+                                    </div>
+                                ) : (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-6 gap-6 px-2 md:px-4 pb-8">
+                                        {currentDrinks.map((drink, idx) => (
+                                            <div
+                                                key={`drink-${drink.id}-${idx}`}
+                                                onClick={() => handleDrinkClick(drink)}
+                                                className="bg-white/60 backdrop-blur-xl rounded-2xl overflow-hidden group hover:scale-[1.02] transition-transform duration-300 relative cursor-pointer flex flex-col h-full shadow-[0_8px_30px_-5px_rgba(255,92,0,0.08)] border border-white"
+                                            >
+                                                <div className="relative h-56 bg-surface-container-low overflow-hidden w-full shrink-0">
+                                                    <img
+                                                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                                                        src={getDrinkImage(drink.name)}
+                                                        alt={decodeHTMLEntities(drink.name)}
+                                                        onError={(e) => { e.target.src = "https://lh3.googleusercontent.com/aida-public/AB6AXuCmz0DJi-ISgJSEJT3E-_99WpeQUFxagY4Uu64o9f3npzYQuIwz3kNXwh0GVwIgSCQ9j4ta0tCWf0ue-lyv26-9vf5G3DNOWfhJxIEhS8BrkrlKfKM6XVToTNEcGn21aAVY7_dSKga4XixmK1DZYfFUKcfUKeCvzmnwAivdhAcRTRX-Wh5Cdt0RK2wtikqWJ8BvqVXeFJgohMRUPVSJIUMoW8QiTbKP3xiqj_wKbILdOBoshV3t0KZl9svrpeeVpn7Gvwrh7xT_D_0" }}
+                                                    />
+                                                    <button className="absolute top-3 right-3 p-1.5 bg-white/80 backdrop-blur-sm rounded-full text-surface-dim hover:text-primary transition-colors shadow-sm" onClick={(e) => e.stopPropagation()}>
+                                                        <span className="material-symbols-outlined text-[18px]">favorite</span>
+                                                    </button>
+                                                    <div className="absolute bottom-3 left-3 bg-primary text-white px-3 py-1 rounded-full font-label text-xs shadow-md flex items-center gap-1">
+                                                        <span className="material-symbols-outlined text-[14px]" style={{ fontVariationSettings: "'FILL' 1" }}>star</span> {safeNum(drink.rating) ? safeNum(drink.rating) : "New"}
                                                     </div>
                                                 </div>
-                                            ) : (
-                                                <div key={idx} className="self-start max-w-[90%]">
-                                                    <div className="bg-surface-container-high text-on-surface-variant p-5 rounded-t-xl rounded-br-xl rounded-bl-sm border border-outline-variant/20 shadow-md">
-                                                        <div className="font-body text-sm leading-relaxed">
+
+                                                <div className="p-5 flex-1 flex flex-col justify-between w-full">
+                                                    <div>
+                                                        <h3 className="font-headline text-lg text-slate-900 font-extrabold line-clamp-1 mb-1" title={decodeHTMLEntities(drink.name)}>
+                                                            {decodeHTMLEntities(drink.name)}
+                                                        </h3>
+                                                        <p className="font-body text-sm text-slate-700 mb-4 line-clamp-1 font-medium">
+                                                            {drink.style || "Craft Beverage"}
+                                                        </p>
+                                                    </div>
+                                                    <div className="mt-auto">
+                                                        {/* Rate Section */}
+                                                        {historyDrinks.some(hd => hd.id === drink.id) ? (
+                                                            <div className="flex items-center gap-1.5 mb-4 bg-surface-container/50 py-1.5 px-3 rounded-md w-fit" onClick={(e) => e.stopPropagation()}>
+                                                                <span className="material-symbols-outlined text-[16px] text-secondary" style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span>
+                                                                <span className="text-[10px] uppercase tracking-wider text-secondary font-bold">Rated {safeNum(historyDrinks.find(hd => hd.id === drink.id).rating)}/5</span>
+                                                            </div>
+                                                        ) : (
+                                                            <div className="flex items-center gap-1 mb-4" onClick={(e) => e.stopPropagation()}>
+                                                                {[1, 2, 3, 4, 5].map((star) => (
+                                                                    <button
+                                                                        key={star}
+                                                                        onClick={() => handleDirectRate(drink, star)}
+                                                                        className="hover:scale-125 transition-transform p-0.5"
+                                                                    >
+                                                                        <span className="material-symbols-outlined text-[18px] text-outline-variant hover:text-secondary" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
+                                                                    </button>
+                                                                ))}
+                                                                <span className="ml-2 text-[10px] uppercase text-slate-700 tracking-widest font-bold opacity-90">Rate</span>
+                                                            </div>
+                                                        )}
+                                                        <button className="w-full py-2.5 bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 rounded-full font-label text-xs uppercase tracking-widest transition-colors active:scale-95">
+                                                            View Details
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        </motion.div>
+                    )}
+
+                    {/* ==================== SOMMELIER (Chat) ==================== */}
+                    {activeTab === 'sommelier' && (
+                        <motion.div
+                            key="sommelier"
+                            initial={{ opacity: 0, scale: 0.95 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            exit={{ opacity: 0, scale: 0.95 }}
+                            transition={{ duration: 0.4 }}
+                            className="flex gap-6 flex-grow min-h-0"
+                        >
+                            {/* Chat Panel */}
+                            <aside className="flex-1 bg-white/60 backdrop-blur-xl rounded-2xl flex flex-col border border-white shadow-[0_8px_30px_-5px_rgba(255,92,0,0.08)] overflow-hidden h-full">
+                                <div className="p-5 border-b border-white/40 bg-white/40 flex items-center gap-4 shrink-0">
+                                    <div className="w-12 h-12 rounded-full bg-white flex items-center justify-center border border-white shadow-sm overflow-hidden p-1">
+                                        <img src="https://lh3.googleusercontent.com/aida-public/AB6AXuCwxFUs3aj-Ort-uRwsBp2z7QI1oAu6c3m654GZNBzB6n7MPwU6eraRReVvqZANYeB5TL28KEx9jcsh1Lwp4kHynLYso3iudjrPSIrtL567U05odow58qQlFwsOPxlFlu6mVRj-OwjIlsosyv6yKWDqHBzzt-HspvxtWoqOh0YKqf7IDIC0bk1C5j8sHWg5gjK9c5RR9p57D6i7xxEx3KWgA5wXqtQPoa_X-hZxCYV9aJnhEnEaXTiDJwUfekYJMlb9wiN5RcCrlU8" alt="Sommelier" className="w-full h-full object-cover rounded-full" />
+                                    </div>
+                                    <div>
+                                        <h3 className="font-headline text-lg text-primary font-bold">AI Sommelier</h3>
+                                        <p className="text-xs text-on-surface-variant">Ask me anything about drinks</p>
+                                    </div>
+                                </div>
+
+                                <div className="flex-1 overflow-y-auto p-6 space-y-6 flex flex-col hide-scrollbar">
+                                    {messages.map((msg, idx) => (
+                                        msg.author === 'user' ? (
+                                            <div key={idx} className="self-end max-w-[85%]">
+                                                <div className="bg-primary text-white p-4 rounded-t-2xl rounded-bl-2xl rounded-br-sm shadow-md">
+                                                    <p className="font-body text-sm">{msg.text}</p>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <div key={idx} className="self-start max-w-[90%] flex gap-3">
+                                                <img src="https://lh3.googleusercontent.com/aida-public/AB6AXuCwxFUs3aj-Ort-uRwsBp2z7QI1oAu6c3m654GZNBzB6n7MPwU6eraRReVvqZANYeB5TL28KEx9jcsh1Lwp4kHynLYso3iudjrPSIrtL567U05odow58qQlFwsOPxlFlu6mVRj-OwjIlsosyv6yKWDqHBzzt-HspvxtWoqOh0YKqf7IDIC0bk1C5j8sHWg5gjK9c5RR9p57D6i7xxEx3KWgA5wXqtQPoa_X-hZxCYV9aJnhEnEaXTiDJwUfekYJMlb9wiN5RcCrlU8" className="w-8 h-8 rounded-full shadow-sm mt-1" alt="AI" />
+                                                <div>
+                                                    <div className="bg-white text-on-surface-variant p-5 rounded-t-2xl rounded-br-2xl rounded-bl-sm shadow-sm border border-white/50">
+                                                        <div className="font-body text-sm leading-relaxed text-on-surface">
                                                             <FormatMessage text={msg.text} />
                                                         </div>
                                                     </div>
-                                                    <span className="text-[10px] text-stone-500 mt-1 block pl-1">AI Assistant</span>
                                                 </div>
-                                            )
-                                        ))}
-                                        <div ref={chatEndRef} />
+                                            </div>
+                                        )
+                                    ))}
+                                    <div ref={chatEndRef} />
+                                </div>
+
+                                <form onSubmit={handleChatSubmit} className="p-5 bg-white/40 backdrop-blur-sm border-t border-white/40 shrink-0">
+                                    <div className="bg-white rounded-full flex items-center p-1.5 border border-white/50 shadow-sm focus-within:ring-2 ring-primary/20 transition-all duration-300">
+                                        <input
+                                            type="text"
+                                            value={chatInput}
+                                            onChange={(e) => setChatInput(e.target.value)}
+                                            className="flex-grow bg-transparent border-none text-on-surface text-sm focus:ring-0 py-2 px-4 placeholder:text-stone-400 font-body outline-none"
+                                            placeholder="Ask about your tastes, a drink, or get a recommendation..."
+                                        />
+                                        <button type="submit" className="w-10 h-10 flex items-center justify-center bg-primary text-white rounded-full hover:bg-primary-container transition-colors shadow-md shrink-0">
+                                            <span className="material-symbols-outlined text-lg" style={{ fontVariationSettings: "'FILL' 1" }}>send</span>
+                                        </button>
                                     </div>
+                                </form>
+                            </aside>
 
-                                    <form onSubmit={handleChatSubmit} className="p-5 bg-surface-container-low/80 backdrop-blur-sm border-t border-outline-variant/30">
-                                        <div className="bg-surface-container-lowest rounded-lg flex items-end p-2 border-b-2 border-outline focus-within:border-primary transition-all duration-300">
-                                            <input
-                                                type="text"
-                                                value={chatInput}
-                                                onChange={(e) => setChatInput(e.target.value)}
-                                                className="w-full bg-transparent border-none text-on-surface text-sm focus:ring-0 py-2.5 px-3 placeholder:text-stone-600 font-body outline-none"
-                                                placeholder="Ask about your tastes, a drink, or get a recommendation..."
+                            {/* Recommended Drink Card */}
+                            <AnimatePresence>
+                                {generatedDrink && (
+                                    <motion.div
+                                        initial={{ opacity: 0, x: 40 }}
+                                        animate={{ opacity: 1, x: 0 }}
+                                        exit={{ opacity: 0, x: 40 }}
+                                        transition={{ duration: 0.5, ease: "easeOut" }}
+                                        className="w-80 shrink-0 hidden md:flex flex-col items-center justify-center"
+                                    >
+                                        <div className="bg-white/60 backdrop-blur-xl rounded-2xl p-6 shadow-[0_8px_30px_-5px_rgba(255,92,0,0.08)] border border-white w-full flex flex-col items-center relative overflow-hidden">
+                                            <div className="absolute top-0 right-0 w-32 h-32 bg-primary/10 rounded-full blur-2xl -mr-10 -mt-10"></div>
+                                            <h4 className="font-label text-xs uppercase tracking-widest text-primary mb-4 w-full text-center">AI Recommendation</h4>
+
+                                            <img
+                                                draggable="false"
+                                                className="w-32 h-auto max-h-48 object-contain drop-shadow-xl z-10 mb-4"
+                                                src={getDrinkImage(generatedDrink.name)}
+                                                alt={decodeHTMLEntities(generatedDrink.name)}
                                             />
-                                            <button type="submit" className="p-2 text-primary hover:text-primary-container transition-colors ml-2">
-                                                <span className="material-symbols-outlined text-xl" style={{ fontVariationSettings: "'FILL' 1" }}>send</span>
-                                            </button>
-                                        </div>
-                                    </form>
-                                </aside>
-
-                                {/* Recommended Drink Card */}
-                                <AnimatePresence>
-                                    {generatedDrink && (
-                                        <motion.div
-                                            initial={{ opacity: 0, x: 40 }}
-                                            animate={{ opacity: 1, x: 0 }}
-                                            exit={{ opacity: 0, x: 40 }}
-                                            transition={{ duration: 0.5, ease: "easeOut" }}
-                                            className="w-80 shrink-0 hidden md:flex flex-col items-center justify-center group"
-                                        >
-                                            <div className="relative w-full h-[450px] flex flex-col items-center justify-end">
-                                                <div className="absolute inset-0 bg-primary/5 group-hover:bg-primary/10 blur-3xl rounded-full transition-colors duration-500"></div>
-                                                <img
-                                                    draggable="false"
-                                                    className="w-48 h-64 mx-auto object-cover rounded-xl shadow-xl border border-outline-variant/30 z-10 pointer-events-none"
-                                                    src={getDrinkImage(generatedDrink.name)}
-                                                    alt={decodeHTMLEntities(generatedDrink.name)}
-                                                />
-                                                <div className="text-center mt-6 z-20 w-full px-2">
-                                                    <span className="block font-headline text-primary text-2xl group-hover:text-primary-container transition-colors line-clamp-2" style={{ textShadow: "0 2px 10px rgba(0,0,0,1)" }}>{decodeHTMLEntities(generatedDrink.name)}</span>
-                                                    <span className="flex items-center justify-center gap-1 font-label text-on-surface-variant text-sm mt-1">
-                                                        <span className="material-symbols-outlined text-sm text-secondary" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
-                                                        {generatedDrink.rating ? `${generatedDrink.rating} / 5 Match` : "Recommended"}
-                                                    </span>
-                                                    <div className="mt-6 flex flex-col items-center">
-                                                        <p className="text-xs text-on-surface-variant mb-2">Rate this drink to save it:</p>
-                                                        <div className="flex gap-2 justify-center">
-                                                            {[1, 2, 3, 4, 5].map(star => (
-                                                                <button key={star} onClick={() => handleRate(star)} className="text-outline hover:text-secondary hover:scale-125 transition-all text-2xl">★</button>
-                                                            ))}
-                                                        </div>
+                                            <div className="text-center w-full z-20">
+                                                <span className="block font-headline text-on-surface text-xl font-bold line-clamp-2 mb-1">{decodeHTMLEntities(generatedDrink.name)}</span>
+                                                <span className="flex items-center justify-center gap-1 font-label text-on-surface-variant text-xs">
+                                                    <span className="material-symbols-outlined text-sm text-secondary" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
+                                                    {generatedDrink.rating ? `${safeNum(generatedDrink.rating)}/5 Match` : "Recommended"}
+                                                </span>
+                                                <div className="mt-6 pt-4 border-t border-outline-variant/20 w-full flex flex-col items-center">
+                                                    <p className="text-[10px] uppercase tracking-wider text-on-surface-variant mb-2">Rate this drink</p>
+                                                    <div className="flex gap-1 justify-center">
+                                                        {[1, 2, 3, 4, 5].map(star => (
+                                                            <button key={star} onClick={() => handleRate(star)} className="text-outline-variant hover:text-secondary hover:scale-125 transition-all p-1">
+                                                                <span className="material-symbols-outlined text-xl" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
+                                                            </button>
+                                                        ))}
                                                     </div>
                                                 </div>
                                             </div>
-                                        </motion.div>
-                                    )}
-                                </AnimatePresence>
-                            </motion.div>
-                        )}
-                    </AnimatePresence>
-                </div>
-
-                {/* MODAL - Beautiful UI merged with JSON/API Metrics Data */}
-                <AnimatePresence>
-                    {selectedDrinkInfo && (
-                        <motion.div
-                            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                            className="fixed inset-0 z-50 bg-surface-container-lowest/60 backdrop-blur-md flex items-center justify-center p-6"
-                        >
-                            <motion.div
-                                initial={{ y: 50, scale: 0.9 }} animate={{ y: 0, scale: 1 }} exit={{ y: 20, scale: 0.9 }}
-                                className="relative w-full max-w-5xl max-h-[90vh] overflow-hidden rounded-xl shadow-[0_40px_80px_rgba(0,0,0,0.6)] flex bg-surface-container-low"
-                            >
-                                {/* Left Side: Image */}
-                                <div className="w-2/5 relative overflow-hidden flex-col hidden md:flex">
-                                    <div className="absolute inset-0 z-0 bg-surface-container-highest">
-                                        <img src={getDrinkImage(selectedDrinkInfo.name)} alt="" className="w-full h-full object-cover opacity-60 scale-110 filter blur-sm" />
-                                        <div className="absolute inset-0 bg-gradient-to-t from-surface-container-lowest via-transparent to-black/20"></div>
-                                        <img src={getDrinkImage(selectedDrinkInfo.name)} alt="" className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[80%] h-[70%] object-cover rounded-2xl shadow-2xl border-4 border-surface z-10" />
-                                    </div>
-                                    <div className="relative z-20 mt-auto p-10 bg-surface-container-low/70 backdrop-blur-xl border-t border-outline-variant/30">
-                                        <span className="text-primary text-xs uppercase tracking-[0.2em] font-bold">Drink Details</span>
-                                        <h2 className="text-3xl font-headline leading-tight mt-1 line-clamp-2">{decodeHTMLEntities(selectedDrinkInfo.name)}</h2>
-                                        <p className="text-on-surface-variant font-medium text-sm mt-1">From the collection</p>
-                                    </div>
-                                </div>
-
-                                {/* Right Side: Metrics and Reviews */}
-                                <div className="w-full md:w-3/5 overflow-y-auto p-8 md:p-12 bg-surface-container-low flex flex-col relative hide-scrollbar">
-                                    <div className="flex justify-between items-start mb-8">
-                                        <div>
-                                            <div className="flex items-center gap-2 mb-1">
-                                                <span className="material-symbols-outlined text-primary text-sm" style={{ fontVariationSettings: "'FILL' 1" }}>stars</span>
-                                                <span className="text-primary-container uppercase text-xs tracking-widest font-bold">
-                                                    {selectedDrinkInfo.isHistory ? "Personal Diary" : "Drink Details"}
-                                                </span>
-                                            </div>
-                                            <h3 className="text-2xl font-headline text-primary">
-                                                {selectedDrinkInfo.isHistory ? "Your Tasting Notes" : "Sommelier Analysis"}
-                                            </h3>
                                         </div>
-                                        <button onClick={() => setSelectedDrinkInfo(null)} className="material-symbols-outlined text-on-surface-variant hover:text-primary transition-colors p-2 rounded-full hover:bg-white/5">close</button>
-                                    </div>
-
-                                    {/* The 5 Metrics Grid */}
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-8">
-                                        {['overall', 'aroma', 'taste', 'appearance', 'palate'].map(metric => (
-                                            <div key={metric} className="bg-surface-container-high p-4 rounded-lg border border-outline-variant/10 text-center">
-                                                <span className="block text-primary text-2xl font-headline mb-1">
-                                                    {selectedDrinkInfo.metrics?.[metric] != null ? Number(selectedDrinkInfo.metrics[metric]).toFixed(1) : "-"}
-                                                </span>
-                                                <span className="text-on-surface-variant font-label text-[10px] uppercase tracking-wider">{metric}</span>
-                                            </div>
-                                        ))}
-                                    </div>
-
-                                    {/* Exact Review Text or LLM Summary */}
-                                    <div className="space-y-4">
-                                        <div className="flex items-center gap-4 text-on-surface-variant">
-                                            <div className="h-px flex-1 bg-outline-variant/15"></div>
-                                            <span className="font-headline italic text-lg">
-                                                {selectedDrinkInfo.isHistory ? "What you wrote" : "Tasting Notes"}
-                                            </span>
-                                            <div className="h-px flex-1 bg-outline-variant/15"></div>
-                                        </div>
-                                        <div className="bg-surface-container-highest/30 p-8 rounded-lg border-l-4 border-primary-container shadow-inner">
-                                            <p className="text-[#d8c3ae] leading-relaxed font-body text-base italic whitespace-pre-wrap">
-                                                "{selectedDrinkInfo.reviewText || "No review data available."}"
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    {/* Footer */}
-                                    <div className="mt-12 flex justify-end border-t border-outline-variant/10 pt-6">
-                                        <button onClick={() => setSelectedDrinkInfo(null)} className="px-8 py-3 rounded-full font-headline text-sm bg-gradient-to-r from-primary to-primary-container text-on-primary font-bold shadow-md hover:opacity-90 transition-all">Close Details</button>
-                                    </div>
-                                </div>
-                            </motion.div>
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
                         </motion.div>
                     )}
                 </AnimatePresence>
             </main>
+
+            {/* BottomNavBar */}
+            <nav className="md:hidden fixed bottom-0 left-0 w-full flex justify-around items-end px-4 pb-6 pt-2 bg-white/80 backdrop-blur-2xl rounded-t-[2.5rem] z-50 shadow-[0_-8px_30px_rgba(255,92,0,0.08)] border border-white/50">
+                <a className="flex flex-col items-center justify-center bg-primary text-on-primary rounded-full p-3 mb-2 scale-110 shadow-lg shadow-primary/40 transition-all" href="#">
+                    <span className="material-symbols-outlined mb-1 text-[24px]" style={{ fontVariationSettings: "'FILL' 1" }}>explore</span>
+                    <span className="font-label text-[10px] uppercase tracking-wider font-semibold">Explore</span>
+                </a>
+                <a className="flex flex-col items-center justify-center text-slate-500 p-2 hover:bg-surface-container-low rounded-full transition-all" href="#" onClick={(e) => { e.preventDefault(); navigate('/onboarding'); }}>
+                    <span className="material-symbols-outlined mb-1 text-[24px]" style={{ fontVariationSettings: "'FILL' 0" }}>tune</span>
+                    <span className="font-label text-[10px]">Palate</span>
+                </a>
+                <a className="flex flex-col items-center justify-center text-slate-500 p-2 hover:bg-surface-container-low rounded-full transition-all" href="#" onClick={(e) => { e.preventDefault(); navigate('/profile'); }}>
+                    <span className="material-symbols-outlined mb-1 text-[24px]" style={{ fontVariationSettings: "'FILL' 0" }}>person</span>
+                    <span className="font-label text-[10px]">Profile</span>
+                </a>
+            </nav>
+
+            {/* Modal */}
+            <AnimatePresence>
+                {selectedDrinkInfo && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 md:p-10"
+                    >
+                        <motion.div
+                            initial={{ y: 50, scale: 0.95 }}
+                            animate={{ y: 0, scale: 1 }}
+                            exit={{ y: 20, scale: 0.95 }}
+                            className="bg-surface rounded-2xl overflow-hidden flex flex-col md:flex-row max-w-4xl w-full max-h-[90vh] md:max-h-[80vh] shadow-2xl relative"
+                        >
+                            {/* Left Image Section */}
+                            <div className="md:w-2/5 h-64 md:h-auto relative bg-black shrink-0">
+                                <img
+                                    src={getDrinkImage(selectedDrinkInfo.name)}
+                                    alt={selectedDrinkInfo.name}
+                                    className="w-full h-full object-cover opacity-80"
+                                    onError={(e) => { e.target.src = "https://lh3.googleusercontent.com/aida-public/AB6AXuCmz0DJi-ISgJSEJT3E-_99WpeQUFxagY4Uu64o9f3npzYQuIwz3kNXwh0GVwIgSCQ9j4ta0tCWf0ue-lyv26-9vf5G3DNOWfhJxIEhS8BrkrlKfKM6XVToTNEcGn21aAVY7_dSKga4XixmK1DZYfFUKcfUKeCvzmnwAivdhAcRTRX-Wh5Cdt0RK2wtikqWJ8BvqVXeFJgohMRUPVSJIUMoW8QiTbKP3xiqj_wKbILdOBoshV3t0KZl9svrpeeVpn7Gvwrh7xT_D_0" }}
+                                />
+                                <div className="absolute inset-0 bg-gradient-to-t from-surface md:from-surface/90 via-transparent to-transparent flex flex-col justify-end p-8">
+                                    <span className="font-label text-xs uppercase tracking-widest text-primary-container mb-2">Drink Details</span>
+                                    <h2 className="font-headline text-3xl text-on-surface mb-2 leading-tight">{decodeHTMLEntities(selectedDrinkInfo.name)}</h2>
+                                    <p className="font-body text-on-surface-variant text-sm">From the collection</p>
+                                </div>
+                            </div>
+
+                            {/* Right Details Section */}
+                            <div className="md:w-3/5 p-8 md:p-12 flex flex-col overflow-y-auto bg-surface relative">
+                                <button onClick={() => setSelectedDrinkInfo(null)} className="absolute top-6 right-6 w-10 h-10 flex items-center justify-center rounded-full bg-surface-variant/50 text-on-surface-variant hover:text-on-surface hover:bg-surface-variant transition-colors">
+                                    <span className="material-symbols-outlined text-[20px]">close</span>
+                                </button>
+
+                                <div className="flex items-center gap-2 mb-2 text-primary">
+                                    <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 1" }}>stars</span>
+                                    <span className="font-label text-xs uppercase tracking-widest font-semibold">{selectedDrinkInfo.isHistory ? "Personal Diary" : "Drink Analysis"}</span>
+                                </div>
+                                <h3 className="font-headline text-3xl text-primary-container mb-8">{selectedDrinkInfo.isHistory ? "Your Tasting Notes" : "Sommelier Insights"}</h3>
+
+                                {/* Metric Cards */}
+                                <div className="flex flex-wrap gap-4 mb-8">
+                                    {[
+                                        { label: 'Overall', val: selectedDrinkInfo.rating },
+                                        { label: 'Aroma', val: selectedDrinkInfo.metrics?.aroma },
+                                        { label: 'Taste', val: selectedDrinkInfo.metrics?.taste },
+                                        { label: 'Appearance', val: selectedDrinkInfo.metrics?.appearance },
+                                        { label: 'Palate', val: selectedDrinkInfo.metrics?.palate }
+                                    ].map(m => (
+                                        <div key={m.label} className="bg-surface-variant/40 rounded-xl p-4 flex flex-col items-center justify-center min-w-[100px] flex-1 border border-outline-variant/20 shadow-sm">
+                                            <span className="font-headline text-2xl text-primary-container mb-1">{safeNum(m.val)}</span>
+                                            <span className="font-label text-[10px] uppercase tracking-widest text-on-surface-variant">{m.label}</span>
+                                        </div>
+                                    ))}
+                                </div>
+
+                                {/* Review Text */}
+                                <div className="mb-3 text-center">
+                                    <span className="font-label text-xs uppercase tracking-widest text-on-surface-variant italic relative before:content-[''] before:w-12 before:h-[1px] before:bg-outline-variant/50 before:absolute before:right-full before:top-1/2 before:-translate-y-1/2 before:mr-3 after:content-[''] after:w-12 after:h-[1px] after:bg-outline-variant/50 after:absolute after:left-full after:top-1/2 after:-translate-y-1/2 after:ml-3">
+                                        {selectedDrinkInfo.isHistory ? "What you wrote" : "Tasting Notes"}
+                                    </span>
+                                </div>
+                                <div className="bg-surface-variant/30 border-l-4 border-primary-container p-6 rounded-r-xl mt-2">
+                                    <p className="font-body text-on-surface-variant italic leading-relaxed text-sm">
+                                        "{selectedDrinkInfo.reviewText || 'No notes provided for this beverage.'}"
+                                    </p>
+                                </div>
+
+                                <div className="mt-auto pt-8 flex justify-end">
+                                    <button onClick={() => setSelectedDrinkInfo(null)} className="bg-primary text-on-primary font-label text-sm px-6 py-3 rounded-full hover:bg-primary-container transition-colors shadow-md">
+                                        Close Details
+                                    </button>
+                                </div>
+                            </div>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
 
             <style dangerouslySetInnerHTML={{
                 __html: `
