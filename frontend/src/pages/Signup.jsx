@@ -34,7 +34,7 @@ const Signup = () => {
     };
 
     const handleBackToLogin = () => {
-        navigate('/');
+        navigate('/login');
     };
 
     return (

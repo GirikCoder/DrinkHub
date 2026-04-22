@@ -214,17 +214,17 @@ const Dashboard = () => {
         <div className="antialiased flex h-screen overflow-hidden bg-surface text-on-surface font-body">
 
             {/* Sidebar */}
-            <nav className="w-64 fixed left-0 h-full bg-[#221a18] text-amber-400 font-body text-sm uppercase tracking-widest shadow-[10px_0_30px_rgba(0,0,0,0.3)] z-40 py-8 hidden md:flex flex-col">
+            <nav className="w-64 fixed left-0 h-full bg-surface-container-low/90 backdrop-blur-3xl border-r border-outline-variant/30 text-primary font-body text-sm uppercase tracking-widest shadow-[10px_0_30px_rgba(74,46,42,0.05)] z-40 py-8 hidden md:flex flex-col">
                 <div className="px-6 mb-12">
-                    <h1 className="font-headline text-amber-100 text-2xl font-bold tracking-wider">BeverageHub</h1>
-                    <p className="text-stone-500 text-xs mt-1 lowercase tracking-normal">Your Personal Guide</p>
+                    <h1 className="font-headline text-on-surface text-2xl font-bold tracking-wider">BeverageHub</h1>
+                    <p className="text-on-surface-variant text-xs mt-1 lowercase tracking-normal">Your Personal Guide</p>
                 </div>
 
                 <div className="flex flex-col flex-grow">
                     <button
                         onClick={() => setActiveTab('bar')}
                         className={`flex items-center gap-4 py-4 px-6 text-left transition-all duration-300 ease-in-out border-l-4
-                            ${activeTab === 'bar' ? 'text-amber-200 bg-[#312826] border-amber-500 rounded-r-full' : 'text-stone-500 border-transparent hover:bg-[#312826] hover:text-amber-100'}
+                            ${activeTab === 'bar' ? 'text-primary bg-surface-container border-primary rounded-r-full' : 'text-on-surface-variant border-transparent hover:bg-surface-container hover:text-primary'}
                         `}
                     >
                         <span className="material-symbols-outlined" style={activeTab === 'bar' ? {fontVariationSettings: "'FILL' 1"} : {}}>local_bar</span>
@@ -234,7 +234,7 @@ const Dashboard = () => {
                     <button
                         onClick={() => setActiveTab('sommelier')}
                         className={`flex items-center gap-4 py-4 px-6 text-left transition-all duration-300 ease-in-out border-l-4 mt-2
-                            ${activeTab === 'sommelier' ? 'text-amber-200 bg-[#312826] border-amber-500 rounded-r-full' : 'text-stone-500 border-transparent hover:bg-[#312826] hover:text-amber-100'}
+                            ${activeTab === 'sommelier' ? 'text-primary bg-surface-container border-primary rounded-r-full' : 'text-on-surface-variant border-transparent hover:bg-surface-container hover:text-primary'}
                         `}
                     >
                         <span className="material-symbols-outlined" style={activeTab === 'sommelier' ? {fontVariationSettings: "'FILL' 1"} : {}}>chat_bubble</span>
@@ -243,7 +243,7 @@ const Dashboard = () => {
                     
                     <button
                         onClick={() => navigate('/profile')}
-                        className="flex items-center gap-4 py-4 px-6 text-left transition-all duration-300 ease-in-out border-l-4 mt-2 text-stone-500 border-transparent hover:bg-[#312826] hover:text-amber-100"
+                        className="flex items-center gap-4 py-4 px-6 text-left transition-all duration-300 ease-in-out border-l-4 mt-2 text-on-surface-variant border-transparent hover:bg-surface-container hover:text-primary"
                     >
                         <span className="material-symbols-outlined">person</span>
                         My Profile
@@ -258,22 +258,23 @@ const Dashboard = () => {
             </nav>
 
             {/* Mobile TopBar */}
-            <header className="md:hidden fixed top-0 w-full z-50 flex justify-between items-center px-6 h-20 bg-[#191210]/90 backdrop-blur-md text-amber-300 shadow-md">
-                <div className="text-xl font-bold font-headline text-transparent bg-clip-text bg-gradient-to-r from-primary to-primary-container">BeverageHub</div>
+            <header className="md:hidden fixed top-0 w-full z-50 flex justify-between items-center px-6 h-20 bg-surface-container-low/90 backdrop-blur-md text-on-surface shadow-sm border-b border-outline-variant/30">
+                <div className="text-xl font-bold font-headline text-primary">BeverageHub</div>
                 <div className="flex gap-4">
-                    <button onClick={() => setActiveTab('bar')} className={`${activeTab === 'bar' ? 'text-primary' : 'text-stone-500'}`}><span className="material-symbols-outlined">local_bar</span></button>
-                    <button onClick={() => setActiveTab('sommelier')} className={`${activeTab === 'sommelier' ? 'text-primary' : 'text-stone-500'}`}><span className="material-symbols-outlined">chat_bubble</span></button>
-                    <button onClick={() => navigate('/profile')} className="text-stone-500 hover:text-primary transition-colors"><span className="material-symbols-outlined">person</span></button>
+                    <button onClick={() => setActiveTab('bar')} className={`${activeTab === 'bar' ? 'text-primary' : 'text-on-surface-variant'}`}><span className="material-symbols-outlined">local_bar</span></button>
+                    <button onClick={() => setActiveTab('sommelier')} className={`${activeTab === 'sommelier' ? 'text-primary' : 'text-on-surface-variant'}`}><span className="material-symbols-outlined">chat_bubble</span></button>
+                    <button onClick={() => navigate('/profile')} className="text-on-surface-variant hover:text-primary transition-colors"><span className="material-symbols-outlined">person</span></button>
                 </div>
             </header>
 
             {/* Main Content */}
             <main className="flex-grow md:ml-64 relative min-h-screen pt-20 md:pt-0 overflow-hidden w-full">
                 {/* Background */}
-                <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
-                    <img className="w-full h-full object-cover opacity-30 object-center" alt="Bar" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCbwD8P16-UeAL6bZdUyKSVm6jOYnWnMydGVxZTrpGfkY0aaufztaKPcQwkjbuAZmEl2Gp3Dm_QbO_3Lh_Ubhxz7jozkV2pcf_tY8hzsLBIqR2L94uuUSXl6PkvKyldOb7elA2rexgDwbihKHR0rU1UH2TN31-udFsN9JkNlbOrmWAbNyuvqy-jjc-fCILCJD_nEy8q3hHz_7eN-2e3N-QgmzhjneQxqrGZkqCDFudciyL8THr6AGbBG4rU3ofc7MQqwMsDSHbS3qE" />
-                    <div className="absolute inset-0 bg-gradient-to-t from-surface via-surface/80 to-transparent"></div>
-                    <div className="absolute inset-0 bg-gradient-to-r from-surface/90 via-transparent to-transparent"></div>
+                <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none bg-surface">
+                    <div className="absolute inset-0 bg-gradient-to-br from-surface-container-low via-surface to-surface-container opacity-50"></div>
+                    
+                    {/* Subtle vignette */}
+                    <div className="absolute inset-0 shadow-[inset_0_0_150px_rgba(46,74,66,0.08)]"></div>
                 </div>
 
                 <div className="relative z-10 w-full h-full p-6 md:p-12 flex flex-col">
@@ -291,7 +292,7 @@ const Dashboard = () => {
                             >
                                 <div className="flex flex-col xl:flex-row justify-between items-start xl:items-end mb-8 gap-6 w-full">
                                     <div>
-                                        <h2 className="font-headline text-5xl md:text-7xl text-primary tracking-wide mb-2" style={{textShadow: "0 4px 20px rgba(255,184,117,0.2)"}}>{viewMode === 'foryou' ? 'For You' : viewMode === 'search' ? 'Search Results' : 'Browse Beers'}</h2>
+                                        <h2 className="font-headline text-5xl md:text-7xl text-primary tracking-wide mb-2" style={{textShadow: "0 4px 20px rgba(139,26,16,0.1)"}}>{viewMode === 'foryou' ? 'For You' : viewMode === 'search' ? 'Search Results' : 'Browse Beers'}</h2>
                                         <p className="text-on-surface-variant text-lg max-w-md">
                                             {viewMode === 'history' ? "Drinks you've tried and rated." : viewMode === 'foryou' ? "Personalised picks based on your taste profile." : viewMode === 'search' ? `Showing results for "${searchQuery}"` : "Top picks from the collection."}
                                         </p>
@@ -359,7 +360,7 @@ const Dashboard = () => {
                                                         <div className="h-64 w-full flex items-center justify-center mb-6">
                                                             <img
                                                                 draggable="false"
-                                                                className="h-full w-48 object-cover rounded-xl shadow-xl border border-outline-variant/30 z-10 pointer-events-none"
+                                                                className="h-full w-48 object-cover rounded-xl shadow-xl border border-outline-variant/30 z-10 pointer-events-none group-hover:shadow-[0_0_40px_rgba(255,81,47,0.3)] transition-all duration-500"
                                                                 src={getDrinkImage(drink.name)}
                                                                 alt={decodeHTMLEntities(drink.name)}
                                                             />
