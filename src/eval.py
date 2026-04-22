@@ -47,9 +47,9 @@ embedder    = SentenceTransformer('all-MiniLM-L6-v2')
 # CONFIG
 # ════════════════════════════════════════════════════════════════════════════
 RATING_THRESHOLD  = 4.0    # rating >= this → relevant (binarized = 1)
-K                 = 10     # evaluate at top-K
+K_VALUES          = [5, 10, 20] # evaluate at top-K
 MIN_RATINGS       = 5      # Need at least some history and some test items
-EVAL_USERS        = 100    # How many users to sample for this run
+EVAL_USERS        = 200    # How many users to sample for this run
 HISTORY_SPLIT_PCT = 0.8    # 80% history, 20% test per user
 HISTORY_LIMIT     = 10     # max beers fed to Agent 1 for user profile
 GROQ_SLEEP_SEC    = 0.2    # small delay between Groq calls to respect rate limits
@@ -273,7 +273,7 @@ def run_agent3(user_profile: str,
 
 def evaluate():
     print("=" * 65)
-    print(f"  Full-Pipeline Beer Database Evaluation  |  K={K}")
+    print(f"  Full-Pipeline Beer Database Evaluation  |  K={K_VALUES}")
     print(f"  Target Sample: {EVAL_USERS} Users  |  Binarization: rating >= {RATING_THRESHOLD}")
     print("=" * 65)
 
@@ -306,7 +306,8 @@ def evaluate():
 
     # ── Phase C: Score every test item per user (Agent 3) + compute metrics ─
     print(f"\n[4/4] Running Agent 3 (deterministic scoring) and computing metrics...")
-    ndcg_scores, hit_scores = [], []
+    ndcg_scores = {k: [] for k in K_VALUES}
+    hit_scores = {k: [] for k in K_VALUES}
     skipped = 0
 
     for idx, user_id in enumerate(sampled_users, start=1):
@@ -349,24 +350,50 @@ def evaluate():
         scored.sort(key=lambda x: x[0], reverse=True)
         ranked_labels = [label for _, label in scored]
 
-        ndcg_scores.append(ndcg_at_k(ranked_labels, K))
-        hit_scores.append(hit_at_k(ranked_labels,  K))
+        for k in K_VALUES:
+            ndcg_scores[k].append(ndcg_at_k(ranked_labels, k))
+            hit_scores[k].append(hit_at_k(ranked_labels, k))
 
     # ── Final Report ──────────────────────────────────────────────────────────
     print(f"\n\n{'=' * 65}")
     print(f"  EVALUATION RESULTS")
     print(f"{'=' * 65}")
-    print(f"  Users evaluated  : {len(ndcg_scores)}")
+    
+    users_eval_count = len(sampled_users) - skipped
+    print(f"  Users evaluated  : {users_eval_count}")
     print(f"  Users skipped    : {skipped}  (no positive labels in their test split)")
     print(f"{'=' * 65}")
     
-    if len(ndcg_scores) > 0:
-        print(f"  NDCG @ {K:<3}        = {np.mean(ndcg_scores):.4f}")
-        print(f"  Hit Rate @ {K:<3}    = {np.mean(hit_scores):.4f}  "
-              f"({int(np.sum(hit_scores))}/{len(hit_scores)} users had a hit)")
+    results_json = {
+        "users_evaluated": users_eval_count,
+        "users_skipped": skipped,
+        "metrics": {}
+    }
+
+    if users_eval_count > 0:
+        for k in K_VALUES:
+            mean_ndcg = float(np.mean(ndcg_scores[k]))
+            mean_hit = float(np.mean(hit_scores[k]))
+            hits_count = int(np.sum(hit_scores[k]))
+            total_users = len(hit_scores[k])
+            
+            print(f"  K = {k:<2} | NDCG: {mean_ndcg:.4f} | Hit Rate: {mean_hit:.4f} ({hits_count}/{total_users} users had a hit)")
+            
+            results_json["metrics"][f"K={k}"] = {
+                "NDCG": mean_ndcg,
+                "Hit_Rate": mean_hit,
+                "hits": hits_count,
+                "total": total_users
+            }
     else:
         print("  Oops! All sampled users were skipped (no positives in test set). Try adjusting split.")
     print(f"{'=' * 65}\n")
+    
+    # Save to JSON
+    output_path = os.path.join(os.path.dirname(__file__), "..", "eval_results.json")
+    with open(output_path, "w", encoding="utf-8") as f:
+        json.dump(results_json, f, indent=4)
+    print(f"Results saved to {os.path.abspath(output_path)}")
 
 if __name__ == "__main__":
     evaluate()

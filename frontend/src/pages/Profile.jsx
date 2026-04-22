@@ -91,50 +91,23 @@ const Profile = () => {
                                             <span className="text-xs text-on-surface-variant uppercase tracking-wider">Drinks Rated</span>
                                         </div>
                                         <div className="bg-surface-container-low/50 p-4 rounded-md text-center border border-outline-variant/10">
-                                            <span className="block text-3xl font-headline text-primary mb-1">
-                                                {profileData.custom_profile ? "Yes" : "No"}
-                                            </span>
-                                            <span className="text-xs text-on-surface-variant uppercase tracking-wider">Taste Profile</span>
+                                            <span className="block text-3xl font-headline text-primary mb-1">{profileData.styles_count || 0}</span>
+                                            <span className="text-xs text-on-surface-variant uppercase tracking-wider">Styles Explored</span>
                                         </div>
                                     </div>
                                 </div>
 
                                 {/* Taste Profile Summary */}
-                                {profileData.custom_profile && (
+                                {profileData.llm_user_summary && (
                                     <div className="bg-surface-container-lowest/40 border border-outline-variant/20 p-6 rounded-lg relative overflow-hidden flex-grow">
-                                        <h3 className="font-headline text-xl text-on-surface mb-6 flex items-center gap-2">
+                                        <h3 className="font-headline text-xl text-on-surface mb-4 flex items-center gap-2">
                                             <span className="material-symbols-outlined text-primary text-xl">psychology</span>
                                             Palate Blueprint
                                         </h3>
-                                        
-                                        <div className="space-y-4">
-                                            <div className="flex justify-between items-center border-b border-outline-variant/10 pb-2">
-                                                <span className="text-sm text-on-surface-variant uppercase tracking-wider">Bitterness (IBU)</span>
-                                                <span className="font-headline text-primary text-lg">{profileData.custom_profile.bitterness}/100</span>
-                                            </div>
-                                            <div className="flex justify-between items-center border-b border-outline-variant/10 pb-2">
-                                                <span className="text-sm text-on-surface-variant uppercase tracking-wider">Sweetness (Malt)</span>
-                                                <span className="font-headline text-primary text-lg">{profileData.custom_profile.sweetness || 20}/100</span>
-                                            </div>
-                                            <div className="flex justify-between items-center border-b border-outline-variant/10 pb-2">
-                                                <span className="text-sm text-on-surface-variant uppercase tracking-wider">Alcohol (ABV)</span>
-                                                <span className="font-headline text-primary text-lg">{profileData.custom_profile.alcohol_content || 50}/100</span>
-                                            </div>
-                                            <div className="flex justify-between items-center border-b border-outline-variant/10 pb-2">
-                                                <span className="text-sm text-on-surface-variant uppercase tracking-wider">Carbonation</span>
-                                                <span className="font-headline text-primary text-lg">{profileData.custom_profile.carbonation || 80}/100</span>
-                                            </div>
-                                        </div>
-
-                                        <div className="mt-6">
-                                            <span className="text-sm text-on-surface-variant uppercase tracking-wider mb-3 block">Favorite Notes</span>
-                                            <div className="flex flex-wrap gap-2">
-                                                {profileData.custom_profile.tags && profileData.custom_profile.tags.map(tag => (
-                                                    <span key={tag} className="px-3 py-1 bg-primary/10 border border-primary/30 text-primary rounded-full text-xs font-semibold">
-                                                        {tag}
-                                                    </span>
-                                                ))}
-                                            </div>
+                                        <div className="border-l-4 border-primary-container pl-4">
+                                            <p className="text-on-surface-variant leading-relaxed text-sm italic">
+                                                {profileData.llm_user_summary}
+                                            </p>
                                         </div>
                                     </div>
                                 )}
@@ -161,24 +134,25 @@ const Profile = () => {
                                                     key={idx}
                                                     initial={{ opacity: 0, y: 10 }}
                                                     animate={{ opacity: 1, y: 0 }}
-                                                    transition={{ delay: idx * 0.05 }}
+                                                    transition={{ delay: idx * 0.03 }}
                                                     className="flex items-center gap-4 bg-surface-container-low/40 p-4 rounded-lg border border-outline-variant/10 hover:border-primary/30 transition-colors"
                                                 >
                                                     <div className="w-16 h-16 rounded-md overflow-hidden shrink-0 border border-outline-variant/30 bg-surface">
                                                         <img 
-                                                            src={getDrinkImage(review.beerId)} 
-                                                            alt={review.beerId}
+                                                            src={getDrinkImage(review.name)} 
+                                                            alt={review.name}
                                                             className="w-full h-full object-cover"
                                                             onError={(e) => {e.target.src = "https://lh3.googleusercontent.com/aida-public/AB6AXuCmz0DJi-ISgJSEJT3E-_99WpeQUFxagY4Uu64o9f3npzYQuIwz3kNXwh0GVwIgSCQ9j4ta0tCWf0ue-lyv26-9vf5G3DNOWfhJxIEhS8BrkrlKfKM6XVToTNEcGn21aAVY7_dSKga4XixmK1DZYfFUKcfUKeCvzmnwAivdhAcRTRX-Wh5Cdt0RK2wtikqWJ8BvqVXeFJgohMRUPVSJIUMoW8QiTbKP3xiqj_wKbILdOBoshV3t0KZl9svrpeeVpn7Gvwrh7xT_D_0"}}
                                                         />
                                                     </div>
                                                     <div className="flex-grow min-w-0">
-                                                        <h4 className="text-on-surface font-headline text-lg truncate" title={review.beerId}>{review.beerId}</h4>
+                                                        <h4 className="text-on-surface font-headline text-base truncate" title={review.name}>{review.name}</h4>
+                                                        {review.style && <p className="text-xs text-on-surface-variant opacity-70 mt-0.5 truncate">{review.style}</p>}
                                                         <div className="flex items-center gap-1 text-sm mt-1">
-                                                            <span className="text-on-surface-variant">Rating:</span>
-                                                            <span className="text-secondary font-bold flex items-center gap-1">
-                                                                {review.rating} <span className="material-symbols-outlined text-[12px]" style={{fontVariationSettings: "'FILL' 1"}}>star</span>
-                                                            </span>
+                                                            {[1,2,3,4,5].map(s => (
+                                                                <span key={s} className={`material-symbols-outlined text-sm ${s <= review.rating ? 'text-secondary' : 'text-outline-variant'}`} style={{fontVariationSettings: "'FILL' 1"}}>star</span>
+                                                            ))}
+                                                            <span className="text-xs text-on-surface-variant ml-1">{review.rating}/5</span>
                                                         </div>
                                                     </div>
                                                 </motion.div>

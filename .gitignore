@@ -51,6 +51,10 @@ ratebeer.json/
 data/chroma_db/
 data/beers/
 data/users/
+data/users_cache.json/
+frontend/src/assets/top_500_items.json
+frontend/src/assets/top_500_users.json
+data/users_cache.json
 # Archives
 *.zip
 *.tar.gz

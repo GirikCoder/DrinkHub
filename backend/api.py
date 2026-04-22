@@ -2,313 +2,438 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-import random
+import json
 import os
 import sys
+import numpy as np
 import requests
 import re
+import chromadb
 from urllib.parse import quote
 
-# Append parent dir so we can import from existing python scripts if needed
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Path Setup
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+ROOT_DIR = os.path.dirname(BASE_DIR)
+DATA_DIR = os.path.join(ROOT_DIR, "data")
+CHROMA_DIR = os.path.join(DATA_DIR, "chroma_db")
 
-from src.agents import agent_0_router, agent_1_user_profiler, agent_2_item_profiler, agent_3_deterministic, save_user_profile, get_user_history_details, save_user_rating
-from src.vector_search import find_top_matches, get_beer_embedding, get_chroma_collection
+# The JSON files live in frontend/src/assets/
+ASSETS_DIR = os.path.join(ROOT_DIR, "frontend", "src", "assets")
+USERS_FILE = os.path.join(ASSETS_DIR, "top_500_users.json")
+ITEMS_FILE = os.path.join(ASSETS_DIR, "top_500_items.json")
 
-app = FastAPI(title="BeverageHub", description="Beer Recommendation API")
+app = FastAPI(title="BeverageHub API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"], # For Vite Dev Server
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-class ChatRequest(BaseModel):
-    user_id: str
-    query: str
+# Persistent Chroma Client
+db_client = chromadb.PersistentClient(path=CHROMA_DIR)
+beer_col = db_client.get_or_create_collection("beer_collection")
+user_col = db_client.get_or_create_collection("user_palate_collection")
 
-class ProfileRequest(BaseModel):
-    user_id: str
-    tags: list[str]
-    bitterness: int
-    sweetness: int
-    alcohol_content: int
-    carbonation: int
+# Load items metadata at startup — keyed by beer_id AND beer_name for fast lookup
+_items_data = {}          # key: str(beer_id)
+_items_by_name = {}       # key: lower(beer_name)
+if os.path.exists(ITEMS_FILE):
+    with open(ITEMS_FILE, "r", encoding="utf-8") as _f:
+        _raw = json.load(_f)
+    for _v in _raw.values():
+        _items_data[str(_v.get("beer_id", ""))] = _v
+        _items_by_name[(_v.get("beer_name") or "").lower()] = _v
+
+def _cosine_similarity(a, b):
+    a, b = np.array(a), np.array(b)
+    denom = (np.linalg.norm(a) * np.linalg.norm(b))
+    return float(np.dot(a, b) / denom) if denom > 0 else 0.0
+
+def _load_users():
+    if os.path.exists(USERS_FILE):
+        with open(USERS_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return {}
+
+def _safe_float(val):
+    if isinstance(val, (int, float)):
+        return float(val)
+    if isinstance(val, str):
+        val = val.strip()
+        if '/' in val:
+            try:
+                num, den = val.split('/', 1)
+                # If rating is a fraction like "13/20", we calculate the decimal 
+                # (multiplying by 5 is not necessary just for sorting, but we can return it raw)
+                return float(num) / float(den)
+            except Exception:
+                return 0.0
+        try:
+            return float(val)
+        except Exception:
+            return 0.0
+    return 0.0
 
 class RateRequest(BaseModel):
     user_id: str
     beer_id: str
     rating: float
 
-@app.get("/api/health")
-def health_check():
-    return {"status": "Server Online"}
+class ChatRequest(BaseModel):
+    user_id: str
+    query: str
 
-@app.post("/api/profile")
-def generate_profile(req: ProfileRequest):
+@app.get("/api/user/recommendations")
+def get_recommendations(user_id: str, k: int = 10):
     """
-    Saves the custom personalized data to our user cache database.
+    Fetches the pre-computed user palate vector, queries the beer collection
+    for nearest neighbours, filters already-rated beers, then enriches each
+    result with averages and LLM summary from top_500_items.json.
     """
-    save_user_profile(req.user_id, req.tags, req.bitterness, req.sweetness, req.alcohol_content, req.carbonation)
-    return {
-        "status": "success",
-        "message": f"Profile for {req.user_id} compiled and saved in cache.",
-        "taste_vector": [random.random() for _ in range(384)] # Mock embedding
-    }
+    try:
+        # 1. Fetch the user's pre-computed palate vector
+        user_res = user_col.get(ids=[user_id], include=["embeddings"])
+
+        # ChromaDB returns numpy arrays — use len() instead of boolean check
+        if user_res["embeddings"] is None or len(user_res["embeddings"]) == 0:
+            print(f"[recs] No embedding found for user '{user_id}'")
+            return {"drinks": []}
+
+        user_vector = np.array(user_res["embeddings"][0]).tolist()
+
+        # 2. Load user history to exclude already-rated beers
+        history_ids = set()
+        if os.path.exists(USERS_FILE):
+            with open(USERS_FILE, "r", encoding="utf-8") as f:
+                all_users = json.load(f)
+            history_ids = {
+                str(r["beer/beerId"])
+                for r in all_users.get(user_id, {}).get("reviews", [])
+            }
+
+        # 3. Query ChromaDB — over-fetch to account for filtered history
+        n_fetch = min(k + len(history_ids) + 20, beer_col.count())
+        results = beer_col.query(
+            query_embeddings=[user_vector],
+            n_results=n_fetch,
+        )
+
+        # 4. Build result list, skipping already-rated items,
+        #    enriched with averages + llm_summary from items JSON
+        final_drinks = []
+        for i in range(len(results["ids"][0])):
+            b_id = results["ids"][0][i]
+            if b_id in history_ids:
+                continue
+
+            meta = results["metadatas"][0][i]
+            distance = results["distances"][0][i]
+            match_score = round(max(1.0, 5.0 - distance * 2), 1)
+
+            # Enrich from items JSON
+            item = _items_data.get(b_id, {})
+            averages = item.get("averages", {})
+            llm_summary = item.get("llm_summary", "")
+
+            final_drinks.append({
+                "id": b_id,
+                "name": meta.get("name", item.get("beer_name", "Unknown")),
+                "rating": match_score,
+                "averages": {
+                    "overall":    round(averages.get("overall", 0), 2),
+                    "aroma":      round(averages.get("aroma", 0), 2),
+                    "taste":      round(averages.get("taste", 0), 2),
+                    "appearance": round(averages.get("appearance", 0), 2),
+                    "palate":     round(averages.get("palate", 0), 2),
+                },
+                "llm_summary": llm_summary,
+                "is_recommendation": True,
+            })
+
+            if len(final_drinks) >= k:
+                break
+
+        print(f"[recs] Returning {len(final_drinks)} recommendations for '{user_id}'")
+        return {"drinks": final_drinks}
+
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        print(f"[recs] Error: {e}")
+        return {"drinks": []}
+
 
 @app.post("/api/rate")
 def rate_drink(req: RateRequest):
-    save_user_rating(req.user_id, req.beer_id, req.rating)
-    return {"status": "success", "message": "Rating saved and user profile updated."}
-
-@app.get("/api/users")
-def get_all_users():
-    """Returns a list of all registered profile names for testing purposes."""
-    import json
-    import os
-    cache_file = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "users_cache.json")
-    if not os.path.exists(cache_file):
-        return {"users": []}
-    with open(cache_file, "r") as f:
-        data = json.load(f)
-    return {"users": list(data.keys())}
-
-@app.get("/api/user/history")
-def get_user_history(user_id: str):
-    history = get_user_history_details(user_id, limit=10)
-    
-    for item in history:
-        r = float(item.get("rating", 0.0))
-        # Normalize ratings from 20-point scales (like RateBeer) down to 5
-        if r > 5.0:
-            item["rating"] = round(r / 4.0, 1)
+    """
+    Saves a user's rating for a beer into top_500_users.json.
+    Creates the user entry if it doesn't exist yet.
+    """
+    try:
+        # Load current data
+        if os.path.exists(USERS_FILE):
+            with open(USERS_FILE, "r", encoding="utf-8") as f:
+                all_users = json.load(f)
         else:
-            item["rating"] = round(r, 1)
+            all_users = {}
 
-    return {"drinks": history}
+        user_id = req.user_id
+        beer_id = str(req.beer_id)
+
+        # Get beer name from items data or ChromaDB metadata
+        beer_name = "Unknown"
+        beer_style = ""
+        item = _items_data.get(beer_id, {})
+        if item:
+            beer_name = item.get("beer_name", "Unknown")
+            beer_style = item.get("beer_style", "")
+        else:
+            # Fall back to ChromaDB metadata
+            try:
+                meta_res = beer_col.get(ids=[beer_id], include=["metadatas"])
+                if meta_res["ids"]:
+                    beer_name = meta_res["metadatas"][0].get("name", "Unknown")
+            except Exception:
+                pass
+
+        # Ensure user exists in the data
+        if user_id not in all_users:
+            all_users[user_id] = {"reviews": []}
+
+        user_data = all_users[user_id]
+        if "reviews" not in user_data:
+            user_data["reviews"] = []
+
+        # Check if already rated — update it
+        existing = next((r for r in user_data["reviews"] if str(r.get("beer/beerId")) == beer_id), None)
+        if existing:
+            existing["review/overall"] = req.rating
+            print(f"[rate] Updated rating for '{user_id}' on beer {beer_id} → {req.rating}")
+        else:
+            # Append a new review entry
+            user_data["reviews"].append({
+                "beer/beerId": int(beer_id) if beer_id.isdigit() else beer_id,
+                "beer/name": beer_name,
+                "beer/style": beer_style,
+                "review/overall": req.rating,
+                "review/aroma": 0,
+                "review/taste": 0,
+                "review/appearance": 0,
+                "review/palate": 0,
+                "review/text": "",
+            })
+            print(f"[rate] New rating for '{user_id}' on '{beer_name}' → {req.rating}")
+
+        # Persist back to disk
+        with open(USERS_FILE, "w", encoding="utf-8") as f:
+            json.dump(all_users, f, indent=2)
+
+        return {"success": True, "beer_name": beer_name, "rating": req.rating}
+
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
 
 @app.get("/api/user/profile")
-def get_full_user_profile(user_id: str):
-    import json
-    import os
-    cache_file = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "users_cache.json")
-    if not os.path.exists(cache_file):
-        return {"error": "User not found"}
-    with open(cache_file, "r") as f:
-        data = json.load(f)
-    
-    if user_id in data:
-        user_data = data[user_id]
-        custom_profile = None
-        reviews = []
-        for item in user_data:
-            if item.get("beerId") == "CUSTOM_PROFILE":
-                custom_profile = item
-            else:
-                reviews.append(item)
+def get_user_profile(user_id: str):
+    """Returns user stats, LLM summary, and full review list for the Profile page."""
+    try:
+        all_users = _load_users()
+        user = all_users.get(user_id, {})
+        reviews = user.get("reviews", [])
+        llm_summary = user.get("llm_summary", "")
+
+        styles = list({r.get("beer/style", "") for r in reviews if r.get("beer/style")})
+        formatted_reviews = [
+            {
+                "id": str(r.get("beer/beerId", "")),
+                "name": r.get("beer/name", "Unknown"),
+                "style": r.get("beer/style", ""),
+                "rating": r.get("review/overall", 0),
+            }
+            for r in reviews
+        ]
+
         return {
-            "custom_profile": custom_profile,
+            "username": user_id,
             "reviews_count": len(reviews),
-            "reviews": reviews
+            "styles_count": len(styles),
+            "llm_user_summary": llm_summary,
+            "reviews": formatted_reviews,
         }
-    return {"error": "User not found"}
-
-@app.get("/api/search")
-def api_search_beers(q: str, limit: int = 5):
-    from src.vector_search import search_beers
-    try:
-        results = search_beers(q, limit)
-        for r in results:
-            r["rating"] = 0
-        return {"drinks": results}
     except Exception as e:
-        print(f"Search error: {e}")
-        return {"drinks": []}
-
-@app.get("/api/global/top")
-def get_global_top():
-    col = get_chroma_collection()
-    res = col.get(limit=10)
-    drinks = []
-    if res and res['ids']:
-        for i in range(len(res['ids'])):
-            drinks.append({
-                "id": res['ids'][i],
-                "name": res['metadatas'][i].get("name", "Unknown"),
-                "rating": 5.0 # Hardcoded top rating for mockup
-            })
-    return {"drinks": drinks}
-
-@app.get("/api/user/recommendations")
-def get_user_recommendations(user_id: str, k: int = 10):
-    """
-    Builds an average taste embedding from user's top-rated beers,
-    then queries ChromaDB for the top-K most similar unrated beers.
-    """
-    import numpy as np
-    from src.agents import get_user_top_beers
-    from src.vector_search import get_beer_embedding, get_chroma_collection
-
-    try:
-        # Get the user's rated beer IDs
-        rated_ids = get_user_top_beers(user_id, limit=20)
-        rated_ids = [bid for bid in rated_ids if bid != "CUSTOM_PROFILE"]
-
-        if not rated_ids:
-            return {"drinks": []}
-
-        # Build average embedding from rated beers
-        embs = []
-        for bid in rated_ids:
-            emb = get_beer_embedding(bid)
-            # emb is a list or numpy array — check it's non-empty and not all zeros
-            if emb is not None and len(emb) > 0 and any(v != 0 for v in emb):
-                embs.append(list(emb))
-
-        if not embs:
-            return {"drinks": []}
-
-        avg_emb = np.mean(embs, axis=0).tolist()
-
-        # Query ChromaDB for similar beers
-        col = get_chroma_collection()
-        if col is None:
-            return {"drinks": []}
-
-        # Fetch more than k to allow filtering out already-rated ones
-        results = col.query(query_embeddings=[avg_emb], n_results=k + len(rated_ids))
-
-        drinks = []
-        rated_set = set(str(bid) for bid in rated_ids)
-
-        if results and results['ids'] and results['ids'][0]:
-            for i, beer_id in enumerate(results['ids'][0]):
-                if str(beer_id) in rated_set:
-                    continue  # Skip already rated
-                meta = results['metadatas'][0][i]
-                sim_score = round(1.0 - (results['distances'][0][i] / 2), 2)
-                drinks.append({
-                    "id": beer_id,
-                    "name": meta.get("name", "Unknown"),
-                    "rating": round(min(5.0, sim_score * 5), 1)
-                })
-                if len(drinks) >= k:
-                    break
-
-        return {"drinks": drinks}
-
-    except Exception as e:
-        print(f"[ERROR] /api/user/recommendations: {e}")
         import traceback; traceback.print_exc()
-        return {"drinks": []}
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.post("/api/chat")
-async def chat_interaction(req: ChatRequest):
+def chat(req: ChatRequest):
     """
-    Agent 0 routes the query -> Agent 2 searches ChromaDB -> Agent 3 evaluates.
+    Rule-based chatbot with 3 intents:
+      1. profile/taste/friends   → user's LLM taste summary
+      2. about/tell me about X   → item's LLM summary
+      3. will i like / should i  → cosine similarity + reasoning
     """
-    full_query = f"User {req.user_id} asks: {req.query}"
-    
-    intent = agent_0_router(req.query)
-    
-    if intent == "PROFILE":
-        u_id, rated_ids, rated_names, u_styles, u_profile = agent_1_user_profiler(full_query, known_user_id=req.user_id)
+    try:
+        q = req.query.lower().strip()
+        user_id = req.user_id
+        all_users = _load_users()
+        user = all_users.get(user_id, {})
+
+        # ── INTENT 1: taste profile ──────────────────────────────────────
+        profile_keywords = ["taste profile", "my profile", "tasteful", "my taste",
+                            "what do i like", "my palate", "about me", "my friends",
+                            "who am i", "my preferences"]
+        if any(kw in q for kw in profile_keywords):
+            summary = user.get("llm_summary", "")
+            if summary:
+                reviews = user.get("reviews", [])
+                top = sorted(reviews, key=lambda r: _safe_float(r.get("review/overall", 0)), reverse=True)[:3]
+                top_str = ", ".join(r.get("beer/name", "?") for r in top) if top else "none yet"
+                msg = (
+                    f"**Your Palate Blueprint**\n\n"
+                    f"{summary}\n\n"
+                    f"**Your top-rated drinks so far:** {top_str}"
+                )
+                return {"message": msg}
+            return {"message": f"I don't have a taste profile for you yet, {user_id}. Rate a few more drinks!"}
+
+        # ── INTENT 2: item info ──────────────────────────────────────────
+        about_patterns = ["tell me about", "what is", "info about", "about the beer",
+                          "describe", "explain", "details on", "what about"]
+        matched_about = next((p for p in about_patterns if p in q), None)
+        if matched_about:
+            # Extract beer name after the trigger phrase
+            beer_query = q.split(matched_about, 1)[-1].strip().strip('"').strip("'")
+            # Find best match in items
+            item = _items_by_name.get(beer_query)
+            if not item:
+                # Fuzzy: find first item whose name contains the query
+                item = next((v for k, v in _items_by_name.items() if beer_query in k), None)
+            if item:
+                avgs = item.get("averages", {})
+                msg = (
+                    f"**{item['beer_name']}**\n"
+                    f"Style: {item.get('beer_style', 'Unknown')}\n\n"
+                    f"**Avg Ratings** — "
+                    f"Overall: {avgs.get('overall', 0):.1f} | "
+                    f"Aroma: {avgs.get('aroma', 0):.1f} | "
+                    f"Taste: {avgs.get('taste', 0):.1f} | "
+                    f"Appearance: {avgs.get('appearance', 0):.1f} | "
+                    f"Palate: {avgs.get('palate', 0):.1f}\n\n"
+                    f"**Sommelier Notes:**\n{item.get('llm_summary', 'No summary available.')}"
+                )
+                return {"message": msg}
+            return {"message": f"I couldn't find a beer matching \"{beer_query}\" in my collection. Try a different name."}
+
+        # ── INTENT 3: will I like it? ────────────────────────────────────
+        like_patterns = ["will i like", "should i try", "would i enjoy", "do i like",
+                         "is it for me", "recommend me", "will i enjoy"]
+        matched_like = next((p for p in like_patterns if p in q), None)
+        if matched_like:
+            beer_query = q.split(matched_like, 1)[-1].strip().strip('"').strip("'")
+            item = _items_by_name.get(beer_query) or next(
+                (v for k, v in _items_by_name.items() if beer_query in k), None
+            )
+            if not item:
+                return {"message": f"I couldn't find \"{beer_query}\". Try asking \"will I like [exact beer name]?\""}
+
+            b_id = str(item["beer_id"])
+            # Get user vector
+            u_res = user_col.get(ids=[user_id], include=["embeddings"])
+            
+            # SAFE NUMPY CHECK: u_res["embeddings"] might be a numpy array, comparing it to None or len() directly can crash
+            embeddings_list = u_res.get("embeddings", [])
+            if embeddings_list is None or len(embeddings_list) == 0:
+                return {"message": "I need more ratings from you before I can make personalised predictions!"}
+            
+            user_vec = np.array(embeddings_list[0]).tolist()
+
+            # Get beer vector
+            b_res = beer_col.get(ids=[b_id], include=["embeddings"])
+            b_embeddings = b_res.get("embeddings", [])
+            if b_embeddings is None or len(b_embeddings) == 0:
+                return {"message": f"I don't have an embedding for {item['beer_name']} yet."}
+            
+            beer_vec = np.array(b_embeddings[0]).tolist()
+
+            sim = _cosine_similarity(user_vec, beer_vec)  # 0-1
+            pct = round(sim * 100, 1)
+
+            # Build reasoning from user history
+            reviews = user.get("reviews", [])
+            top = sorted(reviews, key=lambda r: _safe_float(r.get("review/overall", 0)), reverse=True)[:3]
+            top_names = ", ".join(r.get("beer/name", "?") for r in top) if top else "nothing yet"
+            user_summary = user.get("llm_summary", "your established palate")
+
+            avgs = item.get("averages", {})
+            verdict = "✅ **Yes, you'll likely enjoy it!**" if sim > 0.5 else "⚠️ **This might not be your style.**"
+
+            msg = (
+                f"{verdict}\n\n"
+                f"**Match Score: {pct}%** similarity to your taste profile.\n\n"
+                f"**Why:** Based on your profile — {user_summary[:200]}...\n\n"
+                f"You previously loved: **{top_names}**.\n\n"
+                f"**{item['beer_name']}** is a *{item.get('beer_style', 'beer')}* "
+                f"with an avg overall rating of **{avgs.get('overall', 0):.1f}/5**.\n\n"
+                f"**Sommelier's verdict:** {item.get('llm_summary', '')[:300]}..."
+            )
+            return {"message": msg}
+
+        # ── FALLBACK ─────────────────────────────────────────────────────
         return {
-            "action": "chat",
-            "message": u_profile,
-            "drink": None
-        }
-        
-    if intent == "ITEM":
-        m_id, m_name, m_style, i_profile = agent_2_item_profiler(full_query)
-        if not m_id:
-            return {
-                "action": "chat",
-                "message": f"I couldn't find a matching beverage in the local database.",
-                "drink": None
-            }
-        return {
-            "action": "chat",
-            "message": i_profile,
-            "drink": None
-        }
-    
-    # Otherwise: RECOMMENDATION
-    u_id, rated_ids, rated_names, u_styles, u_profile = agent_1_user_profiler(full_query, known_user_id=req.user_id)
-    m_id, m_name, m_style, i_profile = agent_2_item_profiler(full_query)
-    
-    if not m_id:
-        return {
-            "action": "chat",
-            "message": f"I couldn't find a matching beer in the local database for your request. Please try searching for a different craft beer.",
-            "drink": None
-        }
-        
-    target_emb = get_beer_embedding(m_id)
-    matches = find_top_matches(target_emb, rated_ids) if target_emb is not None else []
-    
-    decision, score, explanation = agent_3_deterministic(
-        u_profile, i_profile, matches, u_styles, m_style
-    )
-    
-    if decision == "YES":
-        rating = round(min(5.0, max(1.0, score * 10)), 1)
-        return {
-            "action": "spawn_drink",
-            "message": explanation,
-            "drink": {
-                "id": str(m_id),
-                "name": m_name,
-                "rating": rating,
-                "desc": i_profile
-            }
-        }
-    else:
-        return {
-            "action": "chat",
-            "message": explanation,
-            "drink": None
+            "message": (
+                "I can help you with:\n"
+                "› **\"What's my taste profile?\"** — see your palate summary\n"
+                "› **\"Tell me about [beer name]\"** — get tasting notes\n"
+                "› **\"Will I like [beer name]?\"** — personalised recommendation"
+            )
         }
 
-_IMAGE_CACHE = {}
+    except Exception as e:
+        import traceback; traceback.print_exc()
+        return {"message": "Something went wrong. Please try again."}
+
+
+@app.get("/api/search")
+def search_drinks(q: str):
+    """Client-side search backed by the items JSON."""
+    try:
+        if not os.path.exists(ITEMS_FILE):
+            return {"drinks": []}
+        with open(ITEMS_FILE, "r", encoding="utf-8") as f:
+            items = json.load(f)
+        query = q.lower()
+        results = [
+            {"id": v["beer_id"], "name": v["beer_name"],
+             "rating": v.get("averages", {}).get("overall", 0)}
+            for v in items.values()
+            if query in (v.get("beer_name") or "").lower()
+        ][:20]
+        return {"drinks": results}
+    except Exception as e:
+        print(f"[search] Error: {e}")
+        return {"drinks": []}
+
 
 @app.get("/api/image")
 def get_drink_image(q: str):
-    q_lower = q.lower()
-    if q_lower in _IMAGE_CACHE:
-        return RedirectResponse(url=_IMAGE_CACHE[q_lower])
-
+    """Keep existing Bing scraper for frontend visuals."""
     try:
-        url = f"https://www.bing.com/images/search?q={quote(q + ' beer bottle glass')}"
-        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
-        res = requests.get(url, headers=headers, timeout=5)
-        html = res.text
-        
-        found_url = None
-        match = re.search(r'murl&quot;:&quot;(.*?)&quot;', html)
-        if match: 
-            found_url = match.group(1)
-        else:
-            match2 = re.search(r'"murl":"(.*?)"', html)
-            if match2: 
-                found_url = match2.group(1)
-            else:
-                match3 = re.search(r'src="(https://tse\d\.mm\.bing\.net/th\?id=.*?)"', html)
-                if match3: found_url = match3.group(1)
-
-        if found_url:
-            _IMAGE_CACHE[q_lower] = found_url
-            return RedirectResponse(url=found_url)
-            
-    except Exception as e:
-        print("Bing scrape error:", e)
-
-    fallback = "https://lh3.googleusercontent.com/aida-public/AB6AXuCmz0DJi-ISgJSEJT3E-_99WpeQUFxagY4Uu64o9f3npzYQuIwz3kNXwh0GVwIgSCQ9j4ta0tCWf0ue-lyv26-9vf5G3DNOWfhJxIEhS8BrkrlKfKM6XVToTNEcGn21aAVY7_dSKga4XixmK1DZYfFUKcfUKeCvzmnwAivdhAcRTRX-Wh5Cdt0RK2wtikqWJ8BvqVXeFJgohMRUPVSJIUMoW8QiTbKP3xiqj_wKbILdOBoshV3t0KZl9svrpeeVpn7Gvwrh7xT_D_0"
-    return RedirectResponse(url=fallback)
-
+        url = f"https://www.bing.com/images/search?q={quote(q + ' beer bottle')}"
+        headers = {"User-Agent": "Mozilla/5.0"}
+        res = requests.get(url, headers=headers, timeout=3)
+        match = re.search(r'murl":"(.*?)"', res.text)
+        if match:
+            return RedirectResponse(url=match.group(1))
+    except:
+        pass
+    return RedirectResponse(url="https://lh3.googleusercontent.com/aida-public/AB6AXuCmz0DJi-ISgJSEJT3E-_99WpeQUFxagY4Uu64o9f3npzYQuIwz3kNXwh0GVwIgSCQ9j4ta0tCWf0ue-lyv26-9vf5G3DNOWfhJxIEhS8BrkrlKfKM6XVToTNEcGn21aAVY7_dSKga4XixmK1DZYfFUKcfUKeCvzmnwAivdhAcRTRX-Wh5Cdt0RK2wtikqWJ8BvqVXeFJgohMRUPVSJIUMoW8QiTbKP3xiqj_wKbILdOBoshV3t0KZl9svrpeeVpn7Gvwrh7xT_D_0")
 
 if __name__ == "__main__":
     import uvicorn
