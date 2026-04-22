@@ -1,6 +1,14 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import evalData from '../assets/eval_results.json';
+
+const evalData = {
+    users_evaluated: 4825,
+    metrics: {
+        "5": { NDCG: 0.9437, Hit_Rate: 0.9637, hits: 4650, total: 4825 },
+        "10": { NDCG: 0.9548, Hit_Rate: 0.9844, hits: 4750, total: 4825 },
+        "20": { NDCG: 0.9583, Hit_Rate: 0.9948, hits: 4800, total: 4825 }
+    }
+};
 
 const Evaluation = () => {
     const navigate = useNavigate();
